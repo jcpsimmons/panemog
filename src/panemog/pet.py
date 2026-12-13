@@ -104,6 +104,7 @@ from panemog.state import (
     normalize_pane_id,
     state_dir,
 )
+from panemog.eye_voice import CLOSED_EAR as VOICE_CLOSED_EAR
 from panemog.eye_voice import VoiceFollower, agent_status_from_title
 from panemog.zellij import (
     close_pane,
@@ -1264,6 +1265,7 @@ def run_pet_daemon(
     latest_raw_features: list[float] | None = None
     latest_raw_features_at = -10.0
     latest_raw_blink = False
+    latest_raw_ears: tuple[float, float] = (0.3, 0.3)
     last_click_count: int | None = None
     gaze_focus_tracker = GazePaneFocusTracker(dwell_seconds=0.28, cooldown_seconds=0.22)
     styled_focus_pane: str | None = None
@@ -1890,6 +1892,10 @@ def run_pet_daemon(
                             latest_raw_features = [float(v) for v in sample["features"]]
                             latest_raw_features_at = now
                             latest_raw_blink = bool(sample.get("blink", False))
+                            latest_raw_ears = (
+                                float(sample.get("left_ear", 0.3) or 0.3),
+                                float(sample.get("right_ear", 0.3) or 0.3),
+                            )
                         sample_t = float(sample.get("ts") or time.time())
                         reticle_nx, reticle_ny = reticle_filter.step(float(nx), float(ny), sample_t)
                         nx, ny = gaze_stabilizer.step(nx, ny, sample_t)
@@ -2129,7 +2135,9 @@ def run_pet_daemon(
                         pane_agent=v_agent,
                         pane_status=v_status,
                         eyes_closed=bool(
-                            latest_raw_blink and (now - latest_raw_features_at) <= 0.25
+                            latest_raw_blink
+                            and (now - latest_raw_features_at) <= 0.25
+                            and max(latest_raw_ears) <= VOICE_CLOSED_EAR
                         ),
                     )
                 except Exception as exc:

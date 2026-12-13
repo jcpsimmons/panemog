@@ -35,6 +35,12 @@ from typing import Any
 
 from panemog.state import log
 
+START_DWELL_S = 0.6
+STOP_GRACE_S = 0.45   # focus must stay off the dictating pane this long before stopping
+RESTART_COOLDOWN_S = 2.0  # never re-start the same pane sooner than this
+# Eyes count as deliberately closed only below this eye-openness (tracker EAR proxy,
+# 0.32 = open). Looking down at the keyboard reads ~0.10-0.15, so keep well under that.
+CLOSED_EAR = 0.06
 BLINK_ARM_S = 0.25
 BLINK_SEND_S = 0.6
 FINALIZE_S = 0.7
@@ -213,6 +219,10 @@ class VoiceFollower:
         self._scan_result: str | None = None
         self._baseline: set[str] = set()
         self._failed_pane: str | None = None
+        self._cand: str | None = None
+        self._cand_since = 0.0
+        self._away_since: float | None = None
+        self._last_stop: dict[str, float] = {}
         self.hint: str | None = None
 
     # -- driver -----------------------------------------------------------
@@ -249,7 +259,9 @@ class VoiceFollower:
             self._hold.release()
             self._hold = None
         log(f"[{self.session}] voice off <- pane {self.active_pane}")
+        self._last_stop[self.active_pane] = self._clock()
         self.active_pane = self.active_agent = None
+        self._away_since = None
         self._closed_since = None
         self._armed = False
 
@@ -318,14 +330,25 @@ class VoiceFollower:
             self._failed_pane = None
         if want is not None and want == self._failed_pane:
             want = None
-        if want != self.active_pane:
-            # Keep dictating through a pane that just went busy only if it is still focused.
-            if self.active_pane is not None and focused_pane == self.active_pane:
-                pass
+        if want != self._cand:
+            self._cand, self._cand_since = want, now
+        if self.active_pane is not None:
+            if focused_pane == self.active_pane:
+                # Still looking at it (even if it just went busy): keep dictating.
+                self._away_since = None
             else:
-                self._stop()
-                if want is not None:
-                    self._start(want, pane_agent[want])
+                # Hysteresis: a glance across a border must not bounce dictation.
+                if self._away_since is None:
+                    self._away_since = now
+                if now - self._away_since >= STOP_GRACE_S:
+                    self._stop()
+        if (
+            self.active_pane is None
+            and want is not None
+            and now - self._cand_since >= START_DWELL_S
+            and now - self._last_stop.get(want, -1e9) >= RESTART_COOLDOWN_S
+        ):
+            self._start(want, pane_agent[want])
 
         if self.active_pane is None:
             return
@@ -347,7 +370,7 @@ class VoiceFollower:
             return
         self._scan_result = None
         if not self._verified and now - self._started_at >= 1.5:
-            if re.search(r"listening|keep holding|REC", screen):
+            if re.search(r"listening|keep holding|Transcribing|REC", screen):
                 self._verified = True
             else:
                 # Claude is not recording (voice off / not logged in): undo the typed spaces.

@@ -31,10 +31,17 @@ class TestVoiceFollower(unittest.TestCase):
         self.screen = ""
         self.clock = FakeClock()
         self._orig_finalize = eye_voice.FINALIZE_S
+        self._orig_dwell = eye_voice.START_DWELL_S
+        self._orig_grace = (eye_voice.STOP_GRACE_S, eye_voice.RESTART_COOLDOWN_S)
         eye_voice.FINALIZE_S = 0.0
+        eye_voice.START_DWELL_S = 0.0
+        eye_voice.STOP_GRACE_S = 0.0
+        eye_voice.RESTART_COOLDOWN_S = 0.0
 
     def tearDown(self) -> None:
         eye_voice.FINALIZE_S = self._orig_finalize
+        eye_voice.START_DWELL_S = self._orig_dwell
+        eye_voice.STOP_GRACE_S, eye_voice.RESTART_COOLDOWN_S = self._orig_grace
 
     def _vf(self, claude_ready: bool = True) -> VoiceFollower:
         return VoiceFollower(
@@ -90,6 +97,23 @@ class TestVoiceFollower(unittest.TestCase):
         self._tick(vf, "3")
         self.assertIsNone(vf.active_pane)
         self.assertEqual(vf.hint, "CLAUDE: run /voice once")
+
+    def test_border_flicker_does_not_bounce(self) -> None:
+        eye_voice.START_DWELL_S = 0.6
+        eye_voice.STOP_GRACE_S = 0.45
+        eye_voice.RESTART_COOLDOWN_S = 2.0
+        vf = self._vf()
+        self._tick(vf, "1")
+        self.assertIsNone(vf.active_pane)  # not settled yet
+        self.clock.t += 0.7
+        self._tick(vf, "1")
+        self.assertEqual(vf.active_pane, "1")
+        starts = len(self.writes)
+        for i in range(10):  # flicker to another pane and back every 0.2 s
+            self.clock.t += 0.2
+            self._tick(vf, "2" if i % 2 == 0 else "1")
+        self.assertEqual(vf.active_pane, "1")
+        self.assertEqual(len(self.writes), starts)  # no extra on/off key presses
 
     def test_disable_stops(self) -> None:
         vf = self._vf()
