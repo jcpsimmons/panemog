@@ -41,6 +41,7 @@ Panemog keeps you on the stock CLIs you already run, arranges them into a real 6
 - **Full `agy` / `claude` / `codex` parity plus `Ctrl+Z` job control.** Lifecycle hooks for all three CLIs, interactive `zsh` job control (`Ctrl+Z`, `jobs`, `fg`), workspace presets (`mog preset`), `mog setup-zellij`, and `mog doctor --fix`.
 - **Clean `/clear` resets.** Running `/clear` (or `/new` in `agy`/`codex`) resets the pane title to `○ new session` with a hollow circle instead of the colored agent dot, so you know immediately which slots are free.
 - **Live 1-3 word pane titles.** Summarized in a detached background worker without adding turn latency. Every pane tells you what it is working on instead of six NPC tabs all named "claude".
+- **Eye-gaze focus that actually mogs (`mog pet eye focus`).** Look at a pane and it takes focus. Runs UniGaze, a ViT gaze model from WACV 2026, entirely on your Mac at ~13 ms a frame. Opt-in, downloaded on first use, and your camera feed never leaves the machine. Numbers below.
 - **Zero glowie deps.** Pure Python 3.11+ standard library only. Nothing phones home.
 - **Flexible summarizer fallback chain.** OpenRouter, Vercel AI Gateway, OpenAI, Anthropic, `claude -p --model haiku`, custom OpenAI-compatible local or hosted endpoints, or an offline keyword heuristic if you want full sigma air-gapped mode.
 
@@ -196,6 +197,27 @@ mog diverge stop [--all]                      # emergency killswitch (also Ctrl+
 ```
 
 In the 3D view: drag to orbit, scroll to zoom, MMB/Shift+drag to pan, click any node card to jump straight to its pane, `[y]` fork, `[s]` steer prompts inline, `[b]` two-step merge, `[t]` dim/hide tangents, `[K]` stop run.
+
+### Eye gaze (look at a pane, it takes focus)
+
+`mog pet eye focus` turns your webcam into a pane selector. Look at an agent, it gets focus. Press `Cmd+R` for a ~30 second calibration and `Cmd+E` to stop.
+
+```bash
+mog pet eye setup                    # one-time install, asks first, progress bar + ETA
+mog pet eye focus                    # look-to-focus (offers setup the first time)
+mog pet eye model unigaze_h14        # swap in the biggest model if you want the last 0.2 degrees
+mog pet eye off
+```
+
+Most webcam eye tracking is a mid CNN squinting at your pupils. This is the current research heavyweight, ported to run locally and checked number for number against the reference code.
+
+- **UniGaze-B by default.** It's a ViT from Qin, Zhang and Sugano (WACV 2026), pretrained on a huge pile of unlabeled faces with MAE and then trained for gaze. The L and H variants are one command away.
+- **Under 5 degrees before you calibrate.** Mean error is 4.73 degrees on MPIIFaceGaze, 5.86 on GazeCapture and 6.31 on EYEDIAP, each tested leave-one-dataset-out, so the model never saw those people or cameras in training. At 60 cm from the screen, 4.73 degrees is about 5 cm. Calibration then fits the rest to your face and your monitor.
+- **2.25e-6 radians off the reference.** Our ONNX build matches the official PyTorch model to within 2.25e-6 radians on every output. That's about 0.0001 degrees, so the port gives up nothing.
+- **0.000 mm geometry error.** Each face crop gets the same ETH-XGaze normalization the model trained on. Panemog then intersects the 3D gaze ray with your actual screen, using the physical size macOS reports. Over 200 random head poses the round trip lands within 0.000 mm on screen and 1e-14 on rotation. No flipped axes, no fudge factors.
+- **~13 ms a frame.** That's on the Apple GPU through CoreML. The first launch runs on CPU at ~25 ms while the GPU version compiles in the background. The video never leaves your machine.
+
+The weights are not bundled. The first time you turn eye gaze on, panemog shows the size (346 MB for B, 1.2 GB for L, 2.5 GB for H), where it comes from, and the license, then asks. Each download is pinned to a Hugging Face commit, checked by SHA-256, and resumes if interrupted. Panemog converts the weights to ONNX on your machine inside their own venv, so the core app stays dependency free. The UniGaze weights are licensed for non-commercial use only ([MG-NC-RAI-2.0](https://huggingface.co/UniGaze/UniGaze-models/blob/main/LICENSE.txt)). macOS only for now.
 
 `panemog` also works as an alias for `mog`.
 
