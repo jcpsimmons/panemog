@@ -38,6 +38,12 @@ from panemog.state import log
 START_DWELL_S = 0.6
 STOP_GRACE_S = 0.45   # focus must stay off the dictating pane this long before stopping
 RESTART_COOLDOWN_S = 2.0  # never re-start the same pane sooner than this
+# Antigravity allows one live dictation stream per account and frees it a beat after F5
+# stops; starting in the next pane too soon fails with "another session ... voice input".
+AGY_HANDOFF_S = 2.5
+AGY_BUSY_RE = re.compile(r"another session on this account is already using voice", re.I)
+AGY_MAX_BUSY = 2  # give up on a pane after this many busy failures (stream held elsewhere)
+ESC = (27,)
 # Eyes count as deliberately closed only below this eye-openness (tracker EAR proxy,
 # 0.32 = open). Looking down at the keyboard reads ~0.10-0.15, so keep well under that.
 CLOSED_EAR = 0.06
@@ -226,6 +232,8 @@ class VoiceFollower:
         self._cand_since = 0.0
         self._away_since: float | None = None
         self._last_stop: dict[str, float] = {}
+        self._agy_released_at = -1e9
+        self._agy_busy: dict[str, int] = {}
         self.hint: str | None = None
 
     # -- driver -----------------------------------------------------------
@@ -258,6 +266,7 @@ class VoiceFollower:
         tid = f"terminal_{self.active_pane}"
         if self.active_agent == "agy":
             self._write(self.session, tid, *F5)
+            self._agy_released_at = self._clock()
         elif self._hold is not None:
             self._hold.release()
             self._hold = None
@@ -350,6 +359,7 @@ class VoiceFollower:
             and want is not None
             and now - self._cand_since >= START_DWELL_S
             and now - self._last_stop.get(want, -1e9) >= RESTART_COOLDOWN_S
+            and (pane_agent[want] != "agy" or now - self._agy_released_at >= AGY_HANDOFF_S)
         ):
             self._start(want, pane_agent[want])
 
@@ -386,6 +396,25 @@ class VoiceFollower:
                 self._failed_pane = self.active_pane
                 self.active_pane = self.active_agent = None
                 return
+        if self.active_agent == "agy" and any(
+            AGY_BUSY_RE.search(ln) and ln.rstrip() not in self._baseline for ln in screen.splitlines()
+        ):
+            # Stream still held (previous pane, or a /voice live chat elsewhere): discard, retry later.
+            pane = self.active_pane
+            self._write(self.session, tid, *ESC)
+            self._agy_busy[pane] = self._agy_busy.get(pane, 0) + 1
+            log(f"[{self.session}] agy voice busy on pane {pane} (try {self._agy_busy[pane]})")
+            self._last_stop[pane] = now
+            self._agy_released_at = now
+            self.active_pane = self.active_agent = None
+            if self._agy_busy[pane] >= AGY_MAX_BUSY:
+                self._failed_pane = pane
+                self.hint = "AGY VOICE IN USE ELSEWHERE: ESC ANY LIVE CHAT"
+            else:
+                self.hint = "AGY VOICE BUSY, RETRYING"
+            return
+        if self.active_agent == "agy" and now - self._started_at >= 2.0:
+            self._agy_busy.pop(self.active_pane, None)
         n = find_send_it(screen, self._baseline)
         if n is not None:
             self._send(delete_chars=n)

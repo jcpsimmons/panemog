@@ -2706,6 +2706,15 @@ def _handle_pet_eye(
                 return 1
             eye_cfg = load_pet_eye_config(session)
 
+        if new_mode != eye_cfg.get("mode"):
+            try:
+                parent = subprocess.run(
+                    ["ps", "-o", "command=", "-p", str(os.getppid())],
+                    capture_output=True, text=True, timeout=1,
+                ).stdout.strip()
+            except Exception:
+                parent = "?"
+            log(f"[{session}] eye mode {eye_cfg.get('mode')} -> {new_mode} via `mog pet eye {sub}` (parent: {parent[:80]})")
         eye_cfg["mode"] = new_mode
         if new_mode != "off":
             if bool(getattr(args, "no_rec", False)):

@@ -37,11 +37,14 @@ class TestVoiceFollower(unittest.TestCase):
         eye_voice.START_DWELL_S = 0.0
         eye_voice.STOP_GRACE_S = 0.0
         eye_voice.RESTART_COOLDOWN_S = 0.0
+        self._orig_handoff = eye_voice.AGY_HANDOFF_S
+        eye_voice.AGY_HANDOFF_S = 0.0
 
     def tearDown(self) -> None:
         eye_voice.FINALIZE_S = self._orig_finalize
         eye_voice.START_DWELL_S = self._orig_dwell
         eye_voice.STOP_GRACE_S, eye_voice.RESTART_COOLDOWN_S = self._orig_grace
+        eye_voice.AGY_HANDOFF_S = self._orig_handoff
 
     def _vf(self, claude_ready: bool = True) -> VoiceFollower:
         return VoiceFollower(
@@ -81,6 +84,43 @@ class TestVoiceFollower(unittest.TestCase):
         self.assertIn("sent", self.cues)
         time.sleep(0.05)
         self.assertEqual(self.writes[-1], ("terminal_1", (13,)))
+
+    def test_agy_waits_for_stream_handoff_and_retries_when_busy(self) -> None:
+        eye_voice.AGY_HANDOFF_S = 2.5
+        vf = VoiceFollower(
+            "demo",
+            write_bytes_fn=lambda _s, pane, *b: self.writes.append((pane, tuple(b))),
+            dump_screen_fn=lambda _s, _p: self.screen,
+            cue_fn=self.cues.append,
+            claude_ready_fn=lambda: True,
+            claude_enable_fn=lambda: False,
+            clock=self.clock,
+        )
+        agents = {"1": "agy", "4": "agy"}
+        idle = {"1": "idle", "4": "idle"}
+
+        def tick(p: str) -> None:
+            vf.tick(enabled=True, focused_pane=p, pane_agent=agents, pane_status=idle, eyes_closed=False)
+
+        tick("1")
+        self.assertEqual(vf.active_pane, "1")
+        tick("4")  # stop agy on 1; the stream is not free yet
+        self.assertIsNone(vf.active_pane)
+        self.clock.t += 1.0
+        tick("4")
+        self.assertIsNone(vf.active_pane)  # still inside the hand-off window
+        self.clock.t += 2.0
+        tick("4")
+        self.assertEqual(vf.active_pane, "4")
+        # agy reports the stream is still busy -> discard with Esc and back off
+        self.screen = "Could not start transcription: another session on this account is already using voice input"
+        self.clock.t += 0.6
+        tick("4")
+        time.sleep(0.05)
+        tick("4")
+        self.assertIsNone(vf.active_pane)
+        self.assertEqual(self.writes[-1], ("terminal_4", (27,)))
+        self.assertEqual(vf.hint, "AGY VOICE BUSY, RETRYING")
 
     def test_short_blink_does_not_send_and_waiting_pane_skipped(self) -> None:
         vf = self._vf()
