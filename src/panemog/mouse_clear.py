@@ -784,6 +784,7 @@ def render_wezterm_block(varname: str = "config", mog_bin: str | None = None) ->
         "--   Cmd+Shift+G       -> mog pet game toggle",
         "--   Cmd+E             -> mog pet eye off (when eye tracking active)",
         "--   Cmd+R             -> mog pet eye calibrate --if-active (when eye tracking active)",
+        "--   Cmd+Shift+M       -> mog pet eye voice toggle (when eye tracking active)",
         "--   Cmd+Shift+K/Y/W/L/V & Cmd+WheelDown -> mog diverge actions",
         f"{var}.enable_kitty_graphics = true",
         f"{var}.mouse_bindings = {var}.mouse_bindings or {{}}",
@@ -843,6 +844,23 @@ def render_wezterm_block(varname: str = "config", mog_bin: str | None = None) ->
         "  end),",
         "})",
     ]
+    lines.extend(
+        [
+            f"table.insert({var}.keys, {{",
+            '  key = "M",',
+            '  mods = "SUPER|SHIFT",',
+            "  action = wezterm.action_callback(function(window, pane)",
+            '    local title = pane:get_title() or ""',
+            '    local sess = title:match("^%s*([^%s|]+)%s+|")',
+            "    if _panemog_eye_active(sess) then",
+            f'      wezterm.background_child_process({{ "{resolved_bin}", "pet", "eye", "voice", "toggle", "--if-active", "-s", sess }})',
+            "    else",
+            '      window:perform_action(wezterm.action.SendKey { key = "M", mods = "SUPER|SHIFT" }, pane)',
+            "    end",
+            "  end),",
+            "})",
+        ]
+    )
     for div_key, div_action in _WEZTERM_DIV_KEYS:
         lines.extend(
             [

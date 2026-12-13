@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import time
+import unittest
+
+from panemog import eye_voice
+from panemog.eye_voice import F5, VoiceFollower, find_send_it
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.t = 100.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+class TestSendIt(unittest.TestCase):
+    def test_detects_phrase_and_ignores_baseline(self) -> None:
+        screen = "│ > fix the flaky test please, send it. │\n"
+        self.assertEqual(find_send_it(screen), len(", send it."))
+        self.assertIsNone(find_send_it("> keep going\n"))
+        old = "agent said: then send it"
+        self.assertIsNone(find_send_it(old + "\n> \n", baseline={old}))
+
+
+class TestVoiceFollower(unittest.TestCase):
+    def setUp(self) -> None:
+        self.writes: list[tuple[str, tuple[int, ...]]] = []
+        self.cues: list[str] = []
+        self.screen = ""
+        self.clock = FakeClock()
+        self._orig_finalize = eye_voice.FINALIZE_S
+        eye_voice.FINALIZE_S = 0.0
+
+    def tearDown(self) -> None:
+        eye_voice.FINALIZE_S = self._orig_finalize
+
+    def _vf(self, claude_ready: bool = True) -> VoiceFollower:
+        return VoiceFollower(
+            "demo",
+            write_bytes_fn=lambda _s, pane, *b: self.writes.append((pane, tuple(b))),
+            dump_screen_fn=lambda _s, _p: self.screen,
+            cue_fn=self.cues.append,
+            claude_ready_fn=lambda: claude_ready,
+            clock=self.clock,
+        )
+
+    def _tick(self, vf: VoiceFollower, focused: str | None, closed: bool = False, **kw) -> None:
+        vf.tick(
+            enabled=kw.get("enabled", True),
+            focused_pane=focused,
+            pane_agent={"1": "agy", "2": "codex", "3": "claude"},
+            pane_status=kw.get("status", {"1": "idle", "2": "idle", "3": "idle"}),
+            eyes_closed=closed,
+        )
+
+    def test_agy_follows_focus_and_blink_sends(self) -> None:
+        vf = self._vf()
+        self._tick(vf, "1")
+        self.assertEqual(vf.active_pane, "1")
+        self.assertEqual(self.writes[-1], ("terminal_1", F5))
+        self._tick(vf, "2")  # codex: no voice, agy turned off
+        self.assertIsNone(vf.active_pane)
+        self.assertEqual(self.writes[-1], ("terminal_1", F5))
+        self._tick(vf, "1")
+        self._tick(vf, "1", closed=True)
+        self.clock.t += 0.3
+        self._tick(vf, "1", closed=True)
+        self.assertIn("arm", self.cues)
+        self.clock.t += 0.4
+        self._tick(vf, "1", closed=True)
+        self.assertIn("sent", self.cues)
+        time.sleep(0.05)
+        self.assertEqual(self.writes[-1], ("terminal_1", (13,)))
+
+    def test_short_blink_does_not_send_and_busy_pane_skipped(self) -> None:
+        vf = self._vf()
+        self._tick(vf, "1", status={"1": "working"})
+        self.assertIsNone(vf.active_pane)
+        self._tick(vf, "1")
+        self._tick(vf, "1", closed=True)
+        self.clock.t += 0.2
+        self._tick(vf, "1", closed=False)
+        self.assertNotIn("sent", self.cues)
+
+    def test_claude_needs_voice_enabled(self) -> None:
+        vf = self._vf(claude_ready=False)
+        self._tick(vf, "3")
+        self.assertIsNone(vf.active_pane)
+        self.assertEqual(vf.hint, "CLAUDE: run /voice once")
+
+    def test_disable_stops(self) -> None:
+        vf = self._vf()
+        self._tick(vf, "1")
+        self._tick(vf, "1", enabled=False)
+        self.assertIsNone(vf.active_pane)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -88,6 +88,7 @@ DEFAULT_EYE_CONFIG: dict[str, Any] = {
     "cal_affine": None,
     "cal_model": None,
     "cal_anchors": [],
+    "voice": True,
     "updated_at": 0.0,
 }
 
@@ -2728,6 +2729,7 @@ def render_eye_topbar_line(
     rec: bool = True,
     engine: str = "sota",
     boot: dict[str, Any] | None = None,
+    voice: bool = False,
 ) -> str:
     """Render a crisp 1-row native ANSI status/hotkey topbar for eye tracking.
 
@@ -2737,8 +2739,9 @@ def render_eye_topbar_line(
     mode_u = str(mode or "focus").strip().upper()
     eng_u = str(engine or "sota").strip().upper()
     rec_tag = "● REC  " if rec else ""
-    left = f" ◉ EYE {mode_u}  {rec_tag}[{eng_u}] "
-    right = " Cmd+R RECALIBRATE   Cmd+E STOP "
+    voice_tag = "VOICE ON  " if voice else "VOICE OFF  "
+    left = f" ◉ EYE {mode_u}  {rec_tag}{voice_tag}[{eng_u}] "
+    right = " Cmd+Shift+M VOICE   Cmd+R RECALIBRATE   Cmd+E STOP "
     bg = "\x1b[48;2;20;10;24m"
     pink = "\x1b[1;38;2;255;62;181m"
     cyan = "\x1b[1;38;2;120;245;255m"
@@ -2780,8 +2783,8 @@ def render_eye_topbar_line(
         gap = " " * (w - plain_len)
         return (
             f"\x1b[1;1H{bg}"
-            f"{pink} ◉ EYE {mode_u}{white}  {rec_tag}{dim}[{eng_u}]{gap}"
-            f"{cyan}Cmd+R {white}RECALIBRATE  {pink}Cmd+E {white}STOP \x1b[0m"
+            f"{pink} ◉ EYE {mode_u}{white}  {rec_tag}{cyan if voice else dim}{voice_tag}{dim}[{eng_u}]{gap}"
+            f"{cyan}Cmd+Shift+M {white}VOICE  {cyan}Cmd+R {white}RECALIBRATE  {pink}Cmd+E {white}STOP \x1b[0m"
         )
     compact = f" ◉ EYE {mode_u} · Cmd+R CAL · Cmd+E STOP "
     if len(compact) > w:
@@ -2946,6 +2949,7 @@ def run_eye_topbar_tui(
                 rec=bool(eye_cfg.get("record", True)),
                 engine=eff_eng,
                 boot=read_eye_boot_status(session, base_dir),
+                voice=bool(eye_cfg.get("voice", True)) and str(eye_cfg.get("mode")) == "focus",
             )
             if line != last_line:
                 out.write(line)

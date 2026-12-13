@@ -1,0 +1,307 @@
+"""Voice follows gaze: per-pane dictation driven by eye focus.
+
+When eye focus lands on an idle agent pane, its CLI's own dictation is switched on;
+when focus leaves, it is switched off with the words left unsent in the prompt.
+
+Submitting a prompt with your eyes or voice:
+
+* **Long blink** (eyes closed >= ``BLINK_SEND_S``): stop dictation and press Enter.
+  A soft cue plays when the blink is long enough to count, and a chime when it sends
+  (always audible, since your eyes are closed).
+* **"send it"** at the end of the prompt: the phrase is deleted, then Enter.
+
+Supported CLIs (both checked against their docs/binaries):
+
+* ``agy`` (Antigravity): ``F5`` toggles dictation into the prompt.
+* ``claude`` (Claude Code): hold-to-talk on ``Space`` (the default ``/voice`` mode).
+  Claude detects a held key from terminal key-repeat, so panemog emulates the hold by
+  sending spaces at key-repeat rate; releasing leaves the transcript unsent. Needs
+  ``/voice`` enabled once (claude.ai login). If Claude is not actually recording after the
+  warm-up, panemog stops and deletes the spaces it typed.
+
+Codex and Pi have no terminal dictation, so their panes are skipped.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from panemog.state import log
+
+BLINK_ARM_S = 0.25
+BLINK_SEND_S = 0.6
+FINALIZE_S = 0.7
+SEND_IT_RE = re.compile(r"[\s,.;:!?-]*\bsend it\b[\s.!?]*$", re.IGNORECASE)
+VOICE_AGENTS = ("claude", "agy")
+_IDLE_STATUSES = ("idle", "done", "fresh", "new", "ready")
+
+F5 = (27, 91, 49, 53, 126)  # ESC [ 1 5 ~
+ENTER = (13,)
+BACKSPACE = 127
+
+
+def claude_voice_enabled(settings_path: Path | None = None) -> bool:
+    """True when ~/.claude/settings.json has voice dictation turned on."""
+    path = settings_path or (Path.home() / ".claude" / "settings.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    voice = data.get("voice")
+    if isinstance(voice, dict):
+        return bool(voice.get("enabled")) and str(voice.get("mode") or "hold") == "hold"
+    return bool(data.get("voiceEnabled"))
+
+
+def strip_send_it(line: str) -> tuple[str, int] | None:
+    """If ``line`` ends with "send it", return (kept text, chars to delete)."""
+    m = SEND_IT_RE.search(line.rstrip("\n"))
+    if not m:
+        return None
+    tail = line.rstrip("\n")[m.start():]
+    return line.rstrip("\n")[: m.start()], len(tail)
+
+
+def find_send_it(screen: str, baseline: set[str] | frozenset[str] = frozenset()) -> int | None:
+    """Return the number of chars to delete if the prompt line ends with "send it".
+
+    Lines already on screen when dictation started (``baseline``) are ignored, so agent
+    output that happens to end in "send it" never triggers a send.
+    """
+    lines = [ln.rstrip() for ln in screen.splitlines() if ln.strip()]
+    for ln in reversed(lines[-12:]):
+        if ln in baseline:
+            continue
+        # Strip TUI box borders around the input.
+        core = ln.strip().strip("│|").rstrip()
+        hit = strip_send_it(core)
+        if hit is not None:
+            return hit[1]
+    return None
+
+
+def play_voice_cue(kind: str) -> None:
+    """Audible feedback that does not depend on sound mode (eyes may be closed)."""
+    try:
+        from panemog.atari_sfx import sfx_dir
+
+        name = {"arm": "hover_3.wav", "sent": "ack_combo_4.wav", "on": "popup_open.wav", "off": "popup_close.wav"}.get(kind)
+        if not name:
+            return
+        path = sfx_dir() / name
+        if path.is_file():
+            subprocess.Popen(
+                ["afplay", "-v", "0.6", str(path)],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+    except Exception:
+        pass
+
+
+class _HoldSpace:
+    """Emulate a held Space key by writing spaces at key-repeat rate."""
+
+    def __init__(self, write: Callable[..., Any], session: str, pane: str, interval: float = 0.033) -> None:
+        self._write = write
+        self._session = session
+        self._pane = pane
+        self._interval = interval
+        self._stop = threading.Event()
+        self.sent = 0
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            self._write(self._session, self._pane, 32)
+            self.sent += 1
+            self._stop.wait(self._interval)
+
+    def release(self) -> int:
+        self._stop.set()
+        self._thread.join(timeout=1.0)
+        return self.sent
+
+
+class VoiceFollower:
+    """Owns which pane is dictating and the blink / "send it" submit gestures."""
+
+    def __init__(
+        self,
+        session: str,
+        *,
+        write_bytes_fn: Callable[..., Any],
+        dump_screen_fn: Callable[[str, str], str | None],
+        cue_fn: Callable[[str], Any] = play_voice_cue,
+        claude_ready_fn: Callable[[], bool] = claude_voice_enabled,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.session = session
+        self._write = write_bytes_fn
+        self._dump = dump_screen_fn
+        self._cue = cue_fn
+        self._claude_ready = claude_ready_fn
+        self._clock = clock
+        self.active_pane: str | None = None
+        self.active_agent: str | None = None
+        self._hold: _HoldSpace | None = None
+        self._started_at = 0.0
+        self._verified = False
+        self._closed_since: float | None = None
+        self._armed = False
+        self._last_scan = 0.0
+        self._scan_busy = False
+        self._scan_result: str | None = None
+        self._baseline: set[str] = set()
+        self._failed_pane: str | None = None
+        self.hint: str | None = None
+
+    # -- driver -----------------------------------------------------------
+    def _start(self, pane: str, agent: str) -> bool:
+        tid = f"terminal_{pane}"
+        if agent == "agy":
+            self._write(self.session, tid, *F5)
+        elif agent == "claude":
+            if not self._claude_ready():
+                self.hint = "CLAUDE: run /voice once"
+                return False
+            self._hold = _HoldSpace(self._write, self.session, tid)
+        else:
+            return False
+        self.active_pane, self.active_agent = pane, agent
+        self._started_at = self._clock()
+        self._baseline = {ln.rstrip() for ln in (self._dump(self.session, tid) or "").splitlines() if ln.strip()}
+        self._scan_result = None
+        self._verified = agent != "claude"
+        log(f"[{self.session}] voice on -> pane {pane} ({agent})")
+        return True
+
+    def _stop(self) -> None:
+        if self.active_pane is None:
+            return
+        tid = f"terminal_{self.active_pane}"
+        if self.active_agent == "agy":
+            self._write(self.session, tid, *F5)
+        elif self._hold is not None:
+            self._hold.release()
+            self._hold = None
+        log(f"[{self.session}] voice off <- pane {self.active_pane}")
+        self.active_pane = self.active_agent = None
+        self._closed_since = None
+        self._armed = False
+
+    def stop(self) -> None:
+        self._stop()
+
+    def _send(self, delete_chars: int = 0) -> None:
+        pane = self.active_pane
+        if pane is None:
+            return
+        tid = f"terminal_{pane}"
+        self._stop()
+        self._cue("sent")
+
+        def _finish() -> None:
+            time.sleep(FINALIZE_S)  # let the CLI drop the transcript into the prompt
+            if delete_chars > 0:
+                self._write(self.session, tid, *([BACKSPACE] * delete_chars))
+            self._write(self.session, tid, *ENTER)
+
+        threading.Thread(target=_finish, daemon=True).start()
+        log(f"[{self.session}] voice sent pane {pane}")
+
+    # -- per-frame --------------------------------------------------------
+    def tick(
+        self,
+        *,
+        enabled: bool,
+        focused_pane: str | None,
+        pane_agent: dict[str, str],
+        pane_status: dict[str, str],
+        eyes_closed: bool,
+    ) -> None:
+        now = self._clock()
+        if not enabled:
+            self._stop()
+            return
+
+        # Blink-to-send while dictating (gaze is frozen during a blink, so focus holds).
+        if self.active_pane is not None:
+            if eyes_closed:
+                if self._closed_since is None:
+                    self._closed_since = now
+                held = now - self._closed_since
+                if held >= BLINK_ARM_S and not self._armed:
+                    self._armed = True
+                    self._cue("arm")
+                if held >= BLINK_SEND_S:
+                    self._send()
+                    return
+            else:
+                self._closed_since = None
+                self._armed = False
+
+        want = None
+        if focused_pane is not None:
+            agent = pane_agent.get(focused_pane, "")
+            status = pane_status.get(focused_pane, "idle")
+            if agent in VOICE_AGENTS and status in _IDLE_STATUSES:
+                want = focused_pane
+        if focused_pane != self._failed_pane:
+            self._failed_pane = None
+        if want is not None and want == self._failed_pane:
+            want = None
+        if want != self.active_pane:
+            # Keep dictating through a pane that just went busy only if it is still focused.
+            if self.active_pane is not None and focused_pane == self.active_pane:
+                pass
+            else:
+                self._stop()
+                if want is not None:
+                    self._start(want, pane_agent[want])
+
+        if self.active_pane is None:
+            return
+        tid = f"terminal_{self.active_pane}"
+        # Screen reads run off the gaze loop; consume the latest finished one.
+        if not self._scan_busy and now - self._last_scan >= 0.5:
+            self._last_scan = now
+            self._scan_busy = True
+
+            def _scan(target: str = tid) -> None:
+                try:
+                    self._scan_result = self._dump(self.session, target) or ""
+                finally:
+                    self._scan_busy = False
+
+            threading.Thread(target=_scan, daemon=True).start()
+        screen = self._scan_result
+        if screen is None:
+            return
+        self._scan_result = None
+        if not self._verified and now - self._started_at >= 1.5:
+            if re.search(r"listening|keep holding|REC", screen):
+                self._verified = True
+            else:
+                # Claude is not recording (voice off / not logged in): undo the typed spaces.
+                typed = self._hold.release() if self._hold is not None else 0
+                self._hold = None
+                if typed:
+                    self._write(self.session, tid, *([BACKSPACE] * typed))
+                self.hint = "CLAUDE VOICE NOT RECORDING"
+                log(f"[{self.session}] claude voice did not start on pane {self.active_pane}; reverted")
+                self._failed_pane = self.active_pane
+                self.active_pane = self.active_agent = None
+                return
+        n = find_send_it(screen, self._baseline)
+        if n is not None:
+            self._send(delete_chars=n)

@@ -11,6 +11,9 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - **Lower gaze latency:** Pane targeting uses a fixation/saccade-aware filter: heavy smoothing while you hold your gaze on a pane, and a switch within two samples of a real eye jump (single-frame outliers ignored). The tracker's own smoothing is lighter, focus mode runs at 30 fps, and the reticle snaps to the center of the pane you are looking at.
 - **GPU warm-up screen:** While the gaze model compiles for the GPU (~20 s, ~80 s on the very first run), a centered floating window shows a countdown and Esc/q turns eye tracking off. Eye control stays off until the GPU is ready, and brief app switches no longer restart the tracker.
 
+### Added
+- **Voice follows gaze (`mog pet eye voice on|off|toggle`, `Cmd+Shift+M`):** In eye focus mode, the idle Claude Code or Antigravity pane you look at gets its own dictation turned on (Antigravity via `F5`, Claude Code via an emulated hold-to-talk `Space`, which needs `/voice` enabled once); looking away turns it off with the words left unsent. Close your eyes for ~0.6 s or end with "send it" to submit, with an audible arm and sent cue. Codex and Pi have no terminal dictation and are skipped.
+
 ### Fixed
 - Finishing calibration no longer switches eye gaze off. It now saves only the calibration fields.
 

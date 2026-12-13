@@ -103,8 +103,11 @@ from panemog.state import (
     normalize_pane_id,
     state_dir,
 )
+from panemog.eye_voice import VoiceFollower
 from panemog.zellij import (
     close_pane,
+    dump_screen,
+    write_bytes,
     focus_pane_id,
     list_panes,
     list_sessions,
@@ -1273,6 +1276,17 @@ def run_pet_daemon(
     eye_boot_written: tuple[Any, ...] | None = None
     eye_boot_pane_id: str | None = None
     eye_hidden_since: float | None = None
+    # Voice follows gaze: real daemon only (tests inject a fake tracker).
+    voice_follower: VoiceFollower | None = (
+        VoiceFollower(
+            session,
+            write_bytes_fn=write_bytes,
+            dump_screen_fn=lambda sess, pane: dump_screen(sess, pane),
+        )
+        if spawn_eye_fn is None
+        else None
+    )
+    voice_focus_pane: str | None = None
     last_eye_boot_pane_ts = -10.0
     eye_boot_prev_focus: list[str | None] = [None]
     eye_spawned_fps: float | None = None
@@ -1717,6 +1731,9 @@ def run_pet_daemon(
                                 eye_proc = None
                                 eye_spawned_fps = None
                                 eye_buf = [""]
+                    elif sub == "reload_cfg":
+                        payload["whisper"] = "VOICE ON" if eye_cfg.get("voice", True) else "VOICE OFF"
+                        payload["whisper_ttl"] = 2.0
                     elif sub in ("on", "eyes", "follow", "focus", "reticle", "off"):
                         label_map = {
                             "on": "EYE TRACK ON",
@@ -2027,11 +2044,13 @@ def run_pet_daemon(
                         payload["x"] = target_fx
                         payload["y"] = target_fy
                         payload["eye_dwell"] = round(dwell, 3)
+                        voice_focus_pane = cur_focused
                         if focus_id:
                             if focus_pane_id(session, f"terminal_{focus_id}"):
                                 _acknowledge_pane_click(session, focus_id, cfg)
                                 _set_focus_border(focus_id)
                                 last_panes_ts = -1.0
+                                voice_focus_pane = focus_id
                         elif cur_focused is not None:
                             _set_focus_border(cur_focused)
                     elif (
@@ -2067,6 +2086,31 @@ def run_pet_daemon(
 
             if (cal_stream_path is not None and now <= cal_stream_until) or calibrating_until > now:
                 payload["hide"] = True
+
+            if voice_follower is not None:
+                voice_on = (
+                    eye_mode == "focus"
+                    and bool(eye_cfg.get("voice", True))
+                    and not bool(eye_boot.get("pending"))
+                    and front_rect is not None
+                    and not payload.get("hide")
+                )
+                try:
+                    voice_follower.tick(
+                        enabled=voice_on,
+                        focused_pane=voice_focus_pane if voice_on else None,
+                        pane_agent={k: str(v.get("agent") or "") for k, v in cached_states.items()},
+                        pane_status={k: str(v.get("status") or "idle") for k, v in cached_states.items()},
+                        eyes_closed=bool(
+                            latest_raw_blink and (now - latest_raw_features_at) <= 0.25
+                        ),
+                    )
+                except Exception as exc:
+                    log(f"voice follower error: {exc!r}")
+                if voice_follower.hint:
+                    payload["whisper"] = voice_follower.hint
+                    payload["whisper_ttl"] = 4.0
+                    voice_follower.hint = None
 
             boot_key = (
                 eye_mode != "off" and bool(eye_boot.get("pending")),
@@ -2147,6 +2191,11 @@ def run_pet_daemon(
         _set_eye_theme(False)
         _sync_eye_topbar(False)
         _sync_eye_boot_pane(False)
+        if voice_follower is not None:
+            try:
+                voice_follower.stop()
+            except Exception:
+                pass
         if eye_recorder is not None:
             try:
                 eye_recorder.finish()
@@ -2375,6 +2424,30 @@ def _handle_pet_eye(
 
     if sub == "topbar":
         return run_eye_topbar_tui(session)
+
+    if sub == "voice":
+        if getattr(args, "if_active", False) and str(eye_cfg.get("mode") or "off") == "off":
+            return 0
+        arg = tokens[1].strip().lower() if len(tokens) >= 2 else "status"
+        cur = bool(eye_cfg.get("voice", True))
+        if arg in ("on", "off", "toggle"):
+            new = (not cur) if arg == "toggle" else (arg == "on")
+            eye_cfg["voice"] = new
+            save_pet_eye_config(session, eye_cfg)
+            queue_pet_action(session, {"action": "eye", "sub": "reload_cfg"})
+            _voice_cue("on" if new else "off")
+            cur = new
+        elif arg != "status":
+            print("Usage: mog pet eye voice [on|off|toggle|status]", file=sys.stderr)
+            return 2
+        if use_json:
+            print(json.dumps({"ok": True, "session": session, "voice": cur}, indent=2))
+        else:
+            print(
+                f"Voice follows gaze ({session}): {'on' if cur else 'off'}  "
+                "(Claude Code + Antigravity; close eyes ~0.6 s or say \"send it\" to submit)"
+            )
+        return 0
 
     if sub == "boot":
 
@@ -2662,13 +2735,22 @@ def _handle_pet_eye(
 
     msg = (
         f"Unknown eye subcommand {sub!r}. "
-        "Valid: status, on, eyes, follow, focus, reticle, off, toggle, cameras, tracks, calibrate, export, setup, engine, boot"
+        "Valid: status, on, eyes, follow, focus, reticle, off, toggle, cameras, tracks, calibrate, export, setup, engine, boot, voice"
     )
     if use_json:
         print(json.dumps({"ok": False, "error": msg}, indent=2))
     else:
         print(msg, file=sys.stderr)
     return 2
+
+
+def _voice_cue(kind: str) -> None:
+    try:
+        from panemog.eye_voice import play_voice_cue
+
+        play_voice_cue(kind)
+    except Exception:
+        pass
 
 
 def _confirm_eye_download(model: str | None, *, assume_yes: bool = False, force: bool = False) -> bool:
