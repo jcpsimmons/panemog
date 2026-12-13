@@ -2107,7 +2107,9 @@ def run_pet_daemon(
                     t_agent, t_status = agent_status_from_title(str(vp.get("title") or ""))
                     m_agent = re.search(r"--agent\s+(\S+)", str(vp.get("terminal_command") or ""))
                     st = cached_states.get(vid) or {}
-                    v_agent[vid] = (m_agent.group(1) if m_agent else "") or str(st.get("agent") or t_agent)
+                    # Title badge first: it tracks hot-swaps, while the launch command and
+                    # saved state can be stale (a swapped pane keeps its original --agent).
+                    v_agent[vid] = t_agent or str(st.get("agent") or "") or (m_agent.group(1) if m_agent else "")
                     v_status[vid] = str(st.get("status") or t_status)
                 try:
                     voice_follower.tick(
