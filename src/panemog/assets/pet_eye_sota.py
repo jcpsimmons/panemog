@@ -690,7 +690,7 @@ def _run_capture_loop(args: argparse.Namespace, models_dir: Path) -> int:
     f_ox, f_oy, f_oz = _OneEuro(1.0, 0.02), _OneEuro(1.0, 0.02), _OneEuro(0.8, 0.02)
     # Light jitter guard only: the daemon runs median + Kalman + dwell, so stacking a heavy
     # filter here adds lag. beta is per rad/s, so saccades (~5 rad/s) open it to ~19 Hz.
-    f_p, f_y = _OneEuro(4.0, 3.0), _OneEuro(4.0, 3.0)
+    f_p, f_y = _OneEuro(8.0, 3.0), _OneEuro(8.0, 3.0)
 
     stop_flag = [False]
 

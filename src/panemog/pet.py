@@ -1252,8 +1252,10 @@ def run_pet_daemon(
     )
     # Reticle gets its own light 1-Euro filter on the calibrated point: the stabilizer's
     # deadband (good for steady pane focus) makes a cursor move in visible steps.
-    reticle_filter_x = OneEuroFilter(min_cutoff=1.0, beta=2.0)
-    reticle_filter_y = OneEuroFilter(min_cutoff=1.0, beta=2.0)
+    # min_cutoff 1.8 Hz keeps a fixation still; beta 6 (screen widths/s) opens it to ~5 Hz
+    # for a slow half-screen glance and fully for saccades.
+    reticle_filter_x = OneEuroFilter(min_cutoff=1.8, beta=6.0)
+    reticle_filter_y = OneEuroFilter(min_cutoff=1.8, beta=6.0)
     click_calibrator = OnlineClickCalibrator()
     click_calibrator.seed_anchors(eye_cfg.get("cal_anchors"))
     latest_raw_features: list[float] | None = None
@@ -2602,8 +2604,8 @@ def _handle_pet_eye(
             eye_cfg["camera"] = str(args.camera).strip()
         if getattr(args, "fps", None) is not None:
             eye_cfg["fps"] = max(2.0, min(60.0, float(args.fps)))
-        elif new_mode == "focus" and float(eye_cfg.get("fps") or 15.0) < 20.0:
-            eye_cfg["fps"] = 24.0
+        elif new_mode == "focus" and float(eye_cfg.get("fps") or 15.0) < 30.0:
+            eye_cfg["fps"] = 30.0
         if getattr(args, "flip_x", False):
             eye_cfg["flip_x"] = not bool(eye_cfg.get("flip_x", False))
         if getattr(args, "flip_y", False):

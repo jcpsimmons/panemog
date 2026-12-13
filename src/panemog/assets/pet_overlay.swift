@@ -4354,8 +4354,9 @@ final class PetOverlayController {
 
         if reticleMode {
             if reticleHasPos {
-                reticleX += (reticleTargetX - reticleX) * 0.24
-                reticleY += (reticleTargetY - reticleY) * 0.24
+                // 0.5/frame at 45 Hz: ~35 ms glide between 30 Hz gaze samples (was ~80 ms).
+                reticleX += (reticleTargetX - reticleX) * 0.5
+                reticleY += (reticleTargetY - reticleY) * 0.5
                 let rs = 52.0
                 reticleWindow.setFrame(
                     NSRect(x: reticleX - rs * 0.5, y: primaryHeight - (reticleY + rs * 0.5), width: rs, height: rs),
