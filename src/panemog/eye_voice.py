@@ -113,6 +113,20 @@ def agent_status_from_title(title: str) -> tuple[str, str]:
     return agent, status
 
 
+# Footer signatures, for when a pane's title badge is stale (agent swapped in place).
+_SCREEN_SIGS = (
+    ("agy", re.compile(r"Gemini \d|Orchestrator ·|enter or f5 to insert|● Live \d")),
+    ("claude", re.compile(r"bypass permissions|shift\+tab to cycle\)|⏵⏵|accept edits on")),
+)
+
+
+def agent_from_screen(screen: str) -> str | None:
+    """Which voice-capable CLI the pane is showing, judged from its last lines."""
+    tail = "\n".join(screen.splitlines()[-8:])
+    hits = [name for name, rx in _SCREEN_SIGS if rx.search(tail)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def claude_voice_enabled(settings_path: Path | None = None) -> bool:
     """True when ~/.claude/settings.json has voice dictation turned on."""
     path = settings_path or (Path.home() / ".claude" / "settings.json")
@@ -272,6 +286,11 @@ class VoiceFollower:
     # -- driver -----------------------------------------------------------
     def _start(self, pane: str, agent: str) -> bool:
         tid = f"terminal_{pane}"
+        screen0 = self._dump(self.session, tid) or ""
+        seen = agent_from_screen(screen0)
+        if seen and seen != agent:
+            log(f"[{self.session}] pane {pane} shows {seen}, title said {agent or '?'}; using {seen}")
+            agent = seen
         if agent == "agy":
             self._write(self.session, tid, *F5)
         elif agent == "claude":
@@ -287,7 +306,7 @@ class VoiceFollower:
             return False
         self.active_pane, self.active_agent = pane, agent
         self._started_at = self._clock()
-        self._baseline = {ln.rstrip() for ln in (self._dump(self.session, tid) or "").splitlines() if ln.strip()}
+        self._baseline = {ln.rstrip() for ln in screen0.splitlines() if ln.strip()}
         self._scan_result = None
         self._verified = agent != "claude"
         log(f"[{self.session}] voice on -> pane {pane} ({agent})")

@@ -235,3 +235,35 @@ class TestClosedEyeDetector(unittest.TestCase):
             d.update(0.09, hi, True, t)
             self.assertTrue(d.closed(t), f"frame {i}")
         self.assertGreaterEqual(t - start, 0.9)
+
+
+class TestScreenAgentOverride(unittest.TestCase):
+    def test_footer_beats_stale_title(self) -> None:
+        from panemog.eye_voice import F5, VoiceFollower, agent_from_screen
+
+        agy_screen = ">\n" + "─" * 20 + "\n? for shortcuts      auto · Orchestrator · Gemini 4 Neon · high\n"
+        claude_screen = "❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt\n"
+        self.assertEqual(agent_from_screen(agy_screen), "agy")
+        self.assertEqual(agent_from_screen(claude_screen), "claude")
+        self.assertIsNone(agent_from_screen("$ ls\n"))
+
+        writes: list[tuple[str, tuple[int, ...]]] = []
+        vf = VoiceFollower(
+            "demo",
+            write_bytes_fn=lambda _s, pane, *b: writes.append((pane, tuple(b))),
+            dump_screen_fn=lambda _s, _p: agy_screen,
+            cue_fn=lambda _k: None,
+            claude_ready_fn=lambda: True,
+            claude_enable_fn=lambda: False,
+            clock=FakeClock(),
+        )
+        orig = (eye_voice.START_DWELL_S,)
+        eye_voice.START_DWELL_S = 0.0
+        try:
+            # Title badge still says claude, but the pane now runs agy: use F5, not held Space.
+            vf.tick(enabled=True, focused_pane="5", pane_agent={"5": "claude"}, pane_status={"5": "idle"}, eyes_closed=False)
+        finally:
+            eye_voice.START_DWELL_S = orig[0]
+        self.assertEqual(vf.active_agent, "agy")
+        self.assertEqual(writes[0], ("terminal_5", F5))
+        vf.stop()
