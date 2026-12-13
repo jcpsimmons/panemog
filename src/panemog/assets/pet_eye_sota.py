@@ -355,6 +355,21 @@ def _gpu_session(model_path: Path, cache_dir: Path):
     )
 
 
+def _upgrade_graph(onnx_path: Path) -> None:
+    """Rebuild an older exported graph in place (no download); drop its stale GPU cache."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import unigaze_onnx  # sibling asset
+
+        if unigaze_onnx.upgrade_in_place(onnx_path):
+            import shutil
+
+            shutil.rmtree(onnx_path.parent / "coreml-cache" / onnx_path.stem, ignore_errors=True)
+            sys.stderr.write(f"panemog-eye: upgraded {onnx_path.name} to graph v{unigaze_onnx.GRAPH_VERSION}\n")
+    except Exception as exc:  # keep running on the old graph
+        sys.stderr.write(f"panemog-eye: graph upgrade skipped ({exc!r})\n")
+
+
 class UniGazeEstimator:
     """Face normalization + UniGaze inference. Starts on CPU, hot-swaps to a cached CoreML GPU session."""
 
@@ -678,6 +693,7 @@ def _run_capture_loop(args: argparse.Namespace, models_dir: Path) -> int:
         min_tracking_confidence=0.35,
     )
     landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(opts)
+    _upgrade_graph(gaze_onnx_path)
     estimator = UniGazeEstimator(gaze_onnx_path, gpu=not args.cpu_only)
     screen_mm = (
         (float(args.screen_w_mm), float(args.screen_h_mm))

@@ -72,6 +72,61 @@ def infer_config(sd: dict[str, np.ndarray]) -> dict[str, int]:
     return {"dim": dim, "patch": patch, "depth": depth, "heads": heads, "tokens": tokens}
 
 
+# Bump when the exported graph changes so installed models get rebuilt in place.
+# 2: split q/k/v + Slice for cls (no scalar Gather) -> single CoreML partition.
+GRAPH_VERSION = "2"
+
+
+def state_dict_from_onnx(onnx_path: Path | str) -> dict[str, np.ndarray]:
+    """Recover the checkpoint tensors from an exported model (no re-download needed)."""
+    import onnx
+    from onnx import numpy_helper
+
+    m = onnx.load(str(onnx_path))
+    sd: dict[str, np.ndarray] = {}
+    split: dict[str, dict[str, np.ndarray]] = {}
+    for t in m.graph.initializer:
+        name, arr = t.name, numpy_helper.to_array(t)
+        if not name.startswith(("vit.", "gaze_fc")):
+            continue
+        for part in ("q", "k", "v"):
+            tag = f".attn.qkv.{part}."
+            if tag in name:
+                base = name.split(tag)[0] + ".attn.qkv"
+                kind = "weight" if name.endswith("weight_t") else "bias"
+                split.setdefault(f"{base}.{kind}", {})[part] = arr.T if kind == "weight" else arr
+                break
+        else:
+            if name.endswith(".weight_t"):
+                sd[name[: -len("_t")]] = arr.T
+            else:
+                sd[name] = arr
+    for key, parts in split.items():
+        sd[key] = np.concatenate([parts["q"], parts["k"], parts["v"]], axis=0)
+    return sd
+
+
+def graph_version(onnx_path: Path | str) -> str:
+    import onnx
+
+    try:
+        return str(onnx.load(str(onnx_path), load_external_data=False).producer_version or "1")
+    except Exception:
+        return "1"
+
+
+def upgrade_in_place(onnx_path: Path | str) -> bool:
+    """Rebuild an older exported graph at the current GRAPH_VERSION. Returns True if rebuilt."""
+    path = Path(onnx_path)
+    if graph_version(path) == GRAPH_VERSION:
+        return False
+    sd = state_dict_from_onnx(path)
+    model, _cfg = build_model(sd)
+    del sd
+    _save(model, path)
+    return True
+
+
 def build_model(sd: dict[str, np.ndarray]) -> Any:
     from onnx import TensorProto, helper, numpy_helper
 
@@ -124,20 +179,25 @@ def build_model(sd: dict[str, np.ndarray]) -> Any:
     inv_sqrt2 = const_f(1.0 / math.sqrt(2.0))
     half = const_f(0.5)
     one = const_f(1.0)
-    qkv_shape = const_i64([1, tokens, 3, heads, hd])
+    head_shape = const_i64([1, tokens, heads, hd])
     merge_shape = const_i64([1, tokens, dim])
-    idx = [init(f"c_idx_{i}", np.array(i, dtype=np.int64)) for i in range(3)]
+
+    def head_linear(h_in: str, prefix: str, part: int, name: str) -> str:
+        # Separate q/k/v projections (rows of the fused qkv weight). Avoids scalar-index
+        # Gather, which CoreML cannot run: the whole graph then stays one GPU partition.
+        w_full = sd[f"{prefix}.weight"]
+        b_full = sd[f"{prefix}.bias"]
+        w = init(f"{prefix}.{name}.weight_t", w_full[part * dim:(part + 1) * dim].T.astype(np.float32))
+        b = init(f"{prefix}.{name}.bias", b_full[part * dim:(part + 1) * dim].astype(np.float32))
+        return node("Reshape", [node("Add", [node("MatMul", [h_in, w]), b]), head_shape])
 
     for i in range(depth):
         p = f"vit.blocks.{i}"
         h = layer_norm(x, f"{p}.norm1")
-        qkv = linear(h, f"{p}.attn.qkv")
-        qkv = node("Reshape", [qkv, qkv_shape])
-        qkv = node("Transpose", [qkv], perm=[2, 0, 3, 1, 4])  # [3, 1, H, T, hd]
-        q = node("Gather", [qkv, idx[0]], axis=0)
-        k = node("Gather", [qkv, idx[1]], axis=0)
-        v = node("Gather", [qkv, idx[2]], axis=0)
-        attn = node("MatMul", [node("Mul", [q, scale]), node("Transpose", [k], perm=[0, 1, 3, 2])])
+        q = node("Transpose", [head_linear(h, f"{p}.attn.qkv", 0, "q")], perm=[0, 2, 1, 3])  # [1,H,T,hd]
+        kt = node("Transpose", [head_linear(h, f"{p}.attn.qkv", 1, "k")], perm=[0, 2, 3, 1])  # [1,H,hd,T]
+        v = node("Transpose", [head_linear(h, f"{p}.attn.qkv", 2, "v")], perm=[0, 2, 1, 3])
+        attn = node("MatMul", [node("Mul", [q, scale]), kt])
         attn = node("Softmax", [attn], axis=-1)
         o = node("MatMul", [attn, v])  # [1, H, T, hd]
         o = node("Reshape", [node("Transpose", [o], perm=[0, 2, 1, 3]), merge_shape])
@@ -149,7 +209,8 @@ def build_model(sd: dict[str, np.ndarray]) -> Any:
         x = node("Add", [x, linear(gelu, f"{p}.mlp.fc2")])
 
     x = layer_norm(x, "vit.norm")
-    feat = node("Gather", [x, idx[0]], axis=1)  # cls token -> [1, D]
+    cls_tok = node("Slice", [x, const_i64([0]), const_i64([1]), const_i64([1])])  # [1, 1, D]
+    feat = node("Reshape", [cls_tok, const_i64([1, dim])])  # cls token -> [1, D]
     nodes.append(helper.make_node("Identity", [feat], ["feat"]))
     gaze = linear(feat, "gaze_fc")
     nodes.append(helper.make_node("Identity", [gaze], ["gaze"]))
@@ -164,20 +225,20 @@ def build_model(sd: dict[str, np.ndarray]) -> Any:
         ],
         inits,
     )
-    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", OPSET)], producer_name="panemog")
+    model = helper.make_model(
+        graph,
+        opset_imports=[helper.make_opsetid("", OPSET)],
+        producer_name="panemog",
+        producer_version=GRAPH_VERSION,
+    )
     model.ir_version = 8
     return model, cfg
 
 
-def convert(safetensors_path: Path | str, onnx_path: Path | str) -> dict[str, int]:
-    """Convert a UniGaze safetensors checkpoint into ``onnx_path`` (+ ``.data`` sidecar)."""
+def _save(model: Any, dst: Path) -> None:
+    """Write ``model`` to ``dst`` with a ``<name>.data`` sidecar, swapping both in at the end."""
     import onnx
 
-    src = Path(safetensors_path)
-    dst = Path(onnx_path)
-    sd = _read_safetensors(src)
-    model, cfg = build_model(sd)
-    del sd
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + ".tmp")
     data_name = dst.name + ".data"
@@ -190,7 +251,7 @@ def convert(safetensors_path: Path | str, onnx_path: Path | str) -> dict[str, in
         location=tmp.name + ".data",
         size_threshold=1024,
     )
-    # Re-point external data to the final sidecar name, then move both atomically-ish.
+    # Re-point external data to the final sidecar name, then move both into place.
     m = onnx.load_model(str(tmp), load_external_data=False)
     for t in m.graph.initializer:
         for entry in t.external_data:
@@ -199,6 +260,14 @@ def convert(safetensors_path: Path | str, onnx_path: Path | str) -> dict[str, in
     tmp_data.replace(dst.parent / data_name)
     onnx.save_model(m, str(tmp))
     tmp.replace(dst)
+
+
+def convert(safetensors_path: Path | str, onnx_path: Path | str) -> dict[str, int]:
+    """Convert a UniGaze safetensors checkpoint into ``onnx_path`` (+ ``.data`` sidecar)."""
+    sd = _read_safetensors(Path(safetensors_path))
+    model, cfg = build_model(sd)
+    del sd
+    _save(model, Path(onnx_path))
     return cfg
 
 
