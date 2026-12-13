@@ -606,6 +606,76 @@ def read_eye_boot_status(session: str, base_dir: Path | str | None = None) -> di
         return {}
 
 
+def eye_notice_path(session: str, base_dir: Path | str | None = None) -> Path:
+    root = Path(base_dir) if base_dir is not None else state_dir()
+    return root / "pet" / f"{_safe_segment(session)}.eye.notice.json"
+
+
+def write_eye_notice(
+    session: str, text: str, ttl: float = 3.0, base_dir: Path | str | None = None
+) -> None:
+    """Publish a short eye notice (daemon/CLI -> topbar), shown for ``ttl`` seconds."""
+    try:
+        path = eye_notice_path(session, base_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"text": str(text)[:60], "until_wall_ts": round(time.time() + max(0.5, float(ttl)), 2)}
+        _atomic_write_text(path, json.dumps(payload) + "\n")
+    except OSError:
+        pass
+
+
+def read_eye_notice(
+    session: str, base_dir: Path | str | None = None, *, now: float | None = None
+) -> str | None:
+    """Return the active eye notice text, or None once it has expired."""
+    try:
+        raw = json.loads(eye_notice_path(session, base_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    wall = time.time() if now is None else float(now)
+    if float(raw.get("until_wall_ts") or 0.0) < wall:
+        return None
+    text = str(raw.get("text") or "").strip()
+    return text or None
+
+
+def eye_gaze_path(session: str, base_dir: Path | str | None = None) -> Path:
+    root = Path(base_dir) if base_dir is not None else state_dir()
+    return root / "pet" / f"{_safe_segment(session)}.eye.gaze.json"
+
+
+def write_eye_gaze(session: str, gaze: dict[str, Any], base_dir: Path | str | None = None) -> None:
+    """Share the latest calibrated gaze (eye daemon -> pet, for eyes/follow modes)."""
+    try:
+        path = eye_gaze_path(session, base_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(path, json.dumps(gaze) + "\n")
+    except OSError:
+        pass
+
+
+def read_eye_gaze(
+    session: str,
+    base_dir: Path | str | None = None,
+    *,
+    max_age: float = 0.5,
+    now: float | None = None,
+) -> dict[str, Any] | None:
+    """Return the shared gaze sample if it is fresher than ``max_age`` seconds (wall clock)."""
+    try:
+        raw = json.loads(eye_gaze_path(session, base_dir).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    wall = time.time() if now is None else float(now)
+    if wall - float(raw.get("ts") or 0.0) > max_age:
+        return None
+    return raw
+
+
 def load_pet_eye_config(session: str, base_dir: Path | str | None = None) -> dict[str, Any]:
     """Load persisted per-session eye-tracking settings merged with defaults."""
     cfg = dict(DEFAULT_EYE_CONFIG)
@@ -2730,6 +2800,7 @@ def render_eye_topbar_line(
     engine: str = "sota",
     boot: dict[str, Any] | None = None,
     voice: bool = False,
+    notice: str | None = None,
 ) -> str:
     """Render a crisp 1-row native ANSI status/hotkey topbar for eye tracking.
 
@@ -2762,6 +2833,9 @@ def render_eye_topbar_line(
             frac = _clamp(1.0 - float(rem) / max(1.0, total), 0.0, 0.99)
             filled = int(round(8 * frac))
             gpu_seg = f"CPU · GPU [{'█' * filled}{'░' * (8 - filled)}] {rem_i // 60}:{rem_i % 60:02d} SMOOTHER SOON  "
+    if notice:
+        # A short daemon notice (calibrated, voice hints, errors) takes the GPU segment's slot.
+        gpu_seg = f"{str(notice).strip().upper()[:48]}  "
     left = left.rstrip() + "  " + gpu_seg if gpu_seg else left
 
     plain_len = len(left) + len(right)
@@ -2774,7 +2848,9 @@ def render_eye_topbar_line(
             f"{cyan}Cmd+Shift+M {white}VOICE  {cyan}Cmd+R {white}RECALIBRATE  {pink}Cmd+E {white}STOP \x1b[0m"
         )
     gpu_short = ""
-    if gpu_seg and boot and boot.get("remaining") is not None:
+    if notice:
+        gpu_short = f" · {str(notice).strip().upper()[:24]}"
+    elif gpu_seg and boot and boot.get("remaining") is not None:
         rem_c = max(1, int(math.ceil(float(boot["remaining"]))))
         gpu_short = f" · GPU {rem_c // 60}:{rem_c % 60:02d}"
     compact = f" ◉ EYE {mode_u}{gpu_short} · Cmd+R CAL · Cmd+E STOP "
@@ -2941,6 +3017,7 @@ def run_eye_topbar_tui(
                 engine=eff_eng,
                 boot=read_eye_boot_status(session, base_dir),
                 voice=bool(eye_cfg.get("voice", True)) and str(eye_cfg.get("mode")) == "focus",
+                notice=read_eye_notice(session, base_dir),
             )
             if line != last_line:
                 out.write(line)

@@ -47,7 +47,8 @@ _mog_pet_eye() {
     'calibrate:Run fullscreen gaze calibration (smooth pursuit default)'
     'export:Export a recorded eye track (json/csv/svg/blender/ae/all)'
     'setup:Install SOTA MediaPipe/ONNX neural eye-tracker runtime'
-    'engine:Inspect or switch eye tracker engine (auto/sota/vision)'
+    'engine:Inspect or switch eye gaze model'
+    'voice:Voice follows gaze on/off/toggle'
   )
 
   _arguments -C \
@@ -259,6 +260,7 @@ _mog() {
     'fun:Aura-farming extras (pet, vibe, scores, konami, cart)'
     'scores:Arcade high-score cabinet and terminal SMV leaderboard'
     'pet:Aura-farming pixel mascot dashing to cooked panes'
+    'eye:[experimental] Eye gaze pane focus, voice follows gaze'
     'vibe:Ambient Synthworld synth loop daemon'
     'konami:Neon wireframe tunnel Easter egg for maximum terminal aura'
     'cart:Export shareable Atari cartridge PNG / ANSI flex card for terminal SMV'
@@ -936,6 +938,9 @@ _mog() {
           ;;
         pet)
           _mog_pet
+          ;;
+        eye)
+          _mog_pet_eye
           ;;
         vibe)
           _arguments \

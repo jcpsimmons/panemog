@@ -11,7 +11,7 @@ import argparse
 from panemog import __version__
 
 FUN_COMMANDS: dict[str, str] = {
-    "pet": "Aura-farming pixel mascot dashing to cooked panes (plus eye-gaze focus)",
+    "pet": "Aura-farming pixel mascot dashing to cooked panes",
     "vibe": "Ambient Synthworld synth loop daemon (swells when 4+ panes are locked in)",
     "scores": "Arcade high-score cabinet and terminal SMV leaderboard",
     "konami": "Neon wireframe tunnel Easter egg for maximum terminal aura",
@@ -25,6 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     from panemog.divergence import configure_diverge_parser
     from panemog.navigator import VALID_STATUSES
     from panemog.onboard import configure_onboard_parser
+    from panemog.eye import configure_eye_parser, configure_hidden_eye_parser
     from panemog.pet import configure_hidden_pet_parser, configure_pet_parser
     from panemog.race import configure_race_parser
     from panemog.relay import configure_relay_parser
@@ -1221,9 +1222,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_pet = sub.add_parser(
         "pet",
-        help=argparse.SUPPRESS, description="Aura-farming pixel mascot dashing to cooked panes (plus eye-gaze focus)",
+        help=argparse.SUPPRESS, description="Aura-farming pixel mascot dashing to cooked panes",
     )
     configure_pet_parser(p_pet)
+
+    p_eye = sub.add_parser(
+        "eye",
+        help="[experimental] Eye gaze: look at a pane to focus it, voice follows gaze",
+        description=(
+            "Eye gaze pane focus (UniGaze, runs locally). Subcommands: status, focus, eyes, follow, "
+            "off, toggle, calibrate, voice, setup, engine, cameras, tracks, export, topbar."
+        ),
+    )
+    configure_eye_parser(p_eye)
 
     p_vibe = sub.add_parser(
         "vibe",
@@ -1295,6 +1306,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_hidden_pet = sub.add_parser("_pet", help=argparse.SUPPRESS)
     configure_hidden_pet_parser(p_hidden_pet)
+
+    p_hidden_eye = sub.add_parser("_eye", help=argparse.SUPPRESS)
+    configure_hidden_eye_parser(p_hidden_eye)
 
     p_hidden_vibe = sub.add_parser("_vibe", help=argparse.SUPPRESS)
     configure_hidden_vibe_parser(p_hidden_vibe)

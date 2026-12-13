@@ -1088,14 +1088,14 @@ class FocusDisambiguationAndHoverDedupTests(unittest.TestCase):
                 cfg["mouse"]["hover_dwell_ms"] = 0
 
                 with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
-                    # 1. is_eye_focus_active requires BOTH mode=="focus" AND a live pet lock.
+                    # 1. is_eye_focus_active requires BOTH mode=="focus" AND a live eye daemon lock.
                     self.assertFalse(is_eye_focus_active("panemog"))
                     eye_path = Path(tmp) / "pet" / "panemog.eye.json"
                     eye_path.parent.mkdir(parents=True, exist_ok=True)
                     eye_path.write_text(json.dumps({"mode": "focus"}), encoding="utf-8")
-                    self.assertFalse(is_eye_focus_active("panemog"))  # pet daemon not running
+                    self.assertFalse(is_eye_focus_active("panemog"))  # eye daemon not running
 
-                    pet_lock_path = Path(tmp) / "pet-panemog.lock"
+                    pet_lock_path = Path(tmp) / "eye-panemog.lock"
                     pet_lock = pet_lock_path.open("a+", encoding="utf-8")
                     try:
                         fcntl.flock(pet_lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)

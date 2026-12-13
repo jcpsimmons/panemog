@@ -41,7 +41,7 @@ Panemog keeps you on the stock CLIs you already run, arranges them into a real 6
 - **Full `agy` / `claude` / `codex` parity plus `Ctrl+Z` job control.** Lifecycle hooks for all three CLIs, interactive `zsh` job control (`Ctrl+Z`, `jobs`, `fg`), workspace presets (`mog preset`), `mog setup-zellij`, and `mog doctor --fix`.
 - **Clean `/clear` resets.** Running `/clear` (or `/new` in `agy`/`codex`) resets the pane title to `○ new session` with a hollow circle instead of the colored agent dot, so you know immediately which slots are free.
 - **Live 1-3 word pane titles.** Summarized in a detached background worker without adding turn latency. Every pane tells you what it is working on instead of six NPC tabs all named "claude".
-- **Eye-gaze focus that actually mogs (`mog pet eye focus`).** Look at a pane and it takes focus. Runs UniGaze, a ViT gaze model from WACV 2026, entirely on your Mac at ~13 ms a frame. Opt-in, downloaded on first use, and your camera feed never leaves the machine. Numbers below.
+- **Eye-gaze focus that actually mogs (`mog eye focus`).** Look at a pane and it takes focus. Runs UniGaze, a ViT gaze model from WACV 2026, entirely on your Mac at ~13 ms a frame. Opt-in, downloaded on first use, and your camera feed never leaves the machine. Numbers below.
 - **Zero glowie deps.** Pure Python 3.11+ standard library only. Nothing phones home.
 - **Flexible summarizer fallback chain.** OpenRouter, Vercel AI Gateway, OpenAI, Anthropic, `claude -p --model haiku`, custom OpenAI-compatible local or hosted endpoints, or an offline keyword heuristic if you want full sigma air-gapped mode.
 
@@ -200,14 +200,17 @@ In the 3D view: drag to orbit, scroll to zoom, MMB/Shift+drag to pan, click any 
 
 ### Eye gaze (look at a pane, it takes focus)
 
-`mog pet eye focus` turns your webcam into a pane selector. Look at an agent, it gets focus. Press `Cmd+R` for a ~30 second calibration and `Cmd+E` to stop.
+`mog eye focus` turns your webcam into a pane selector. Look at an agent, it gets focus. Press `Cmd+R` for a ~30 second calibration and `Cmd+E` to stop. It runs as its own background daemon and doesn't need CyberPet.
 
 ```bash
-mog pet eye setup                    # one-time install, asks first, progress bar + ETA
-mog pet eye focus                    # look-to-focus (offers setup the first time)
-mog pet eye model unigaze_h14        # swap in the biggest model if you want the last 0.2 degrees
-mog pet eye off
+mog eye setup                    # one-time install, asks first, progress bar + ETA
+mog eye focus                    # look-to-focus (offers setup the first time)
+mog eye voice on                 # the pane you look at gets dictation (Cmd+Shift+M)
+mog eye model unigaze_h14        # swap in the biggest model if you want the last 0.2 degrees
+mog eye off
 ```
+
+`mog pet eye ...` is kept as an alias. The pet's own `mog eye eyes` / `mog eye follow` modes still work: the pet's eyes, or the whole pet, follow your gaze.
 
 Most webcam eye tracking is a mid CNN squinting at your pupils. This is the current research heavyweight, ported to run locally and checked number for number against the reference code.
 

@@ -19,11 +19,15 @@ from typing import Any
 from unittest import mock
 
 from panemog.config import DEFAULT_CONFIG
+from panemog.eye import (
+    eye_lock_path,
+    queue_eye_action,
+    run_eye_daemon,
+)
 from panemog.pet import (
     cmd_pet,
     configure_pet_parser,
     main as pet_main,
-    queue_pet_action,
     run_pet_daemon,
     save_pet_enabled,
 )
@@ -65,6 +69,15 @@ from panemog.pet_eye import (
     sota_venv_dir,
 )
 from panemog.zellij import build_new_pane_cmd
+
+
+def setUpModule() -> None:
+    # Never spawn a real `mog _eye` daemon (camera!) from CLI tests.
+    os.environ["PANEMOG_NO_EYE_DAEMON"] = "1"
+
+
+def tearDownModule() -> None:
+    os.environ.pop("PANEMOG_NO_EYE_DAEMON", None)
 
 
 class _RecordingStdin:
@@ -378,11 +391,31 @@ class TestEyeTrackRecorderAndExports(unittest.TestCase):
             self.assertIn("PANEMOG Gaze Target", ae_src)
 
 
-class TestPetDaemonEyeIntegration(unittest.TestCase):
-    def test_daemon_eyes_mode_records_and_forwards_gaze(self) -> None:
+def _eye_daemon_patches(win_rect, panes, states=None, monotonic=None, sleep=None):
+    """Patch window/pane polling for the standalone eye daemon."""
+    import contextlib
+
+    stack = contextlib.ExitStack()
+    stack.enter_context(mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=win_rect))
+    stack.enter_context(mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}))
+    stack.enter_context(mock.patch("panemog.eye.list_panes", return_value=panes))
+    stack.enter_context(mock.patch("panemog.eye.list_tabs", return_value=[]))
+    if isinstance(states, list) and states and isinstance(states[0], list):
+        stack.enter_context(mock.patch("panemog.eye.list_pane_states", side_effect=states))
+    else:
+        stack.enter_context(mock.patch("panemog.eye.list_pane_states", return_value=states or []))
+    if monotonic is not None:
+        stack.enter_context(mock.patch("panemog.pet.time.monotonic", side_effect=monotonic))
+    stack.enter_context(mock.patch("panemog.pet.time.sleep", side_effect=sleep))
+    return stack
+
+
+class TestEyeDaemon(unittest.TestCase):
+    def test_eyes_mode_records_and_publishes_gaze_without_overlay(self) -> None:
+        from panemog.pet_eye import read_eye_gaze
+
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
-                save_pet_enabled("demo", True)
                 save_pet_eye_config(
                     "demo",
                     {"mode": "eyes", "record": True, "cal_x": 0.0, "cal_y": 0.0, "gain_x": 1.0, "gain_y": 1.0},
@@ -396,16 +429,8 @@ class TestPetDaemonEyeIntegration(unittest.TestCase):
                 )
                 panes = [{"id": 1, "is_plugin": False, "is_focused": True, "pane_x": 0, "pane_y": 0, "pane_width": 80, "pane_height": 24}]
                 times = iter([10.0, 10.2, 10.4, 10.6, 10.8])
-                with (
-                    mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=(0.0, 0.0, 1000.0, 700.0)),
-                    mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}),
-                    mock.patch("panemog.pet.list_panes", return_value=panes),
-                    mock.patch("panemog.pet.list_tabs", return_value=[]),
-                    mock.patch("panemog.pet.list_pane_states", return_value=[]),
-                    mock.patch("panemog.pet.time.monotonic", side_effect=lambda: next(times, 11.0)),
-                    mock.patch("panemog.pet.time.sleep"),
-                ):
-                    rc = run_pet_daemon(
+                with _eye_daemon_patches((0.0, 0.0, 1000.0, 700.0), panes, monotonic=lambda: next(times, 11.0)):
+                    rc = run_eye_daemon(
                         "demo",
                         DEFAULT_CONFIG,
                         max_iterations=2,
@@ -417,11 +442,14 @@ class TestPetDaemonEyeIntegration(unittest.TestCase):
 
                 self.assertEqual(rc, 0)
                 self.assertTrue(fake_eye.terminated or fake_eye.waited)
-                sent = [json.loads(line) for line in fake_overlay.stdin.lines]
-                self.assertEqual(sent[0]["eye_mode"], "eyes")
-                self.assertTrue(sent[0]["eye_rec"])
-                self.assertLess(sent[0]["eye_gaze_x"], 0.45)
-                self.assertTrue(sent[0]["eye_blink"])
+                # eyes mode draws nothing itself: the pet renders the gaze
+                self.assertEqual(fake_overlay.stdin.lines, [])
+                gaze = read_eye_gaze("demo", max_age=60.0)
+                assert gaze is not None
+                self.assertEqual(gaze["mode"], "eyes")
+                self.assertTrue(gaze["blink"])
+                self.assertTrue(gaze["rec"])
+                self.assertLess(gaze["gaze_x"], 0.45)
 
                 tracks = list_eye_tracks(session="demo")
                 self.assertEqual(len(tracks), 1)
@@ -430,100 +458,179 @@ class TestPetDaemonEyeIntegration(unittest.TestCase):
                 self.assertEqual(tracks[0]["wink_count"], 1)
                 self.assertTrue(tracks[0]["complete"])
 
-    def test_daemon_follow_mode_and_alert_priority_and_calibration(self) -> None:
+    def test_center_calibration_action_sets_offset_and_notice(self) -> None:
+        from panemog.pet_eye import read_eye_notice
+
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
-                save_pet_enabled("demo", True)
                 save_pet_eye_config(
                     "demo",
                     {"mode": "follow", "record": False, "cal_x": 0.0, "cal_y": 0.0, "gain_x": 1.0, "gain_y": 1.0},
                 )
-                queue_pet_action("demo", {"action": "eye", "sub": "calibrate"})
-                fake_overlay = _FakeOverlayProc()
+                queue_eye_action("demo", {"sub": "calibrate"})
                 fake_eye = _FakeEyeProc(
                     [
                         {"ts": 10.0, "detected": True, "gaze_x": 0.5, "gaze_y": 0.5, "nx": 0.75, "ny": 0.25, "left_ear": 0.3, "right_ear": 0.3, "blink": False, "wink": None},
                     ]
                 )
-                panes = [
-                    {"id": 1, "is_plugin": False, "is_focused": True, "pane_x": 0, "pane_y": 0, "pane_width": 40, "pane_height": 24},
-                    {"id": 2, "is_plugin": False, "is_focused": False, "pane_x": 40, "pane_y": 0, "pane_width": 40, "pane_height": 24},
-                ]
-                states_seq = [
-                    [],  # idle -> follow steers toward gaze (nx=0.75, ny=0.25)
-                    [{"pane_id": "2", "status": "waiting"}],  # alert keeps badge while follow still steers
-                    [],
-                ]
+                panes = [{"id": 1, "is_plugin": False, "is_focused": True, "pane_x": 0, "pane_y": 0, "pane_width": 40, "pane_height": 24}]
                 clock = [10.0]
 
                 def _advance_sleep(_sec: float) -> None:
                     clock[0] += 3.0
 
-                with (
-                    mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=(0.0, 0.0, 1000.0, 800.0)),
-                    mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}),
-                    mock.patch("panemog.pet.list_panes", return_value=panes),
-                    mock.patch("panemog.pet.list_tabs", return_value=[]),
-                    mock.patch("panemog.pet.list_pane_states", side_effect=states_seq),
-                    mock.patch("panemog.pet.time.monotonic", side_effect=lambda: clock[0]),
-                    mock.patch("panemog.pet.time.sleep", side_effect=_advance_sleep),
-                ):
-                    rc = run_pet_daemon(
+                with _eye_daemon_patches((0.0, 0.0, 1000.0, 800.0), panes, monotonic=lambda: clock[0], sleep=_advance_sleep):
+                    rc = run_eye_daemon(
                         "demo",
                         DEFAULT_CONFIG,
                         max_iterations=2,
-                        spawn_overlay_fn=lambda _p: fake_overlay,
+                        spawn_overlay_fn=lambda _p: _FakeOverlayProc(),
                         binary_path=Path("/fake/pet"),
                         spawn_eye_fn=lambda _p, _cfg: fake_eye,
                         eye_binary_path=Path("/fake/eye"),
                     )
 
                 self.assertEqual(rc, 0)
-                sent = [json.loads(line) for line in fake_overlay.stdin.lines]
-                self.assertEqual(sent[0]["eye_mode"], "follow")
-                self.assertFalse(sent[0]["eye_rec"])
-                # CyberPet hides while calibration is active, then resumes follow cleanly
-                self.assertTrue(sent[0]["hide"])
-                self.assertEqual(sent[1]["mood"], "alert")
-                self.assertFalse(sent[1]["hide"])
-                self.assertLess(sent[1]["x"], 850.0)
                 cal_cfg = load_pet_eye_config("demo")
                 self.assertAlmostEqual(cal_cfg["cal_x"], 0.5, places=3)
                 self.assertAlmostEqual(cal_cfg["cal_y"], 0.5, places=3)
+                self.assertEqual(read_eye_notice("demo"), "EYE CALIBRATED ★")
 
-    def test_daemon_camera_permission_error_resets_mode(self) -> None:
+    def test_camera_permission_error_resets_mode_with_notice(self) -> None:
+        from panemog.pet_eye import read_eye_notice
+
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
-                save_pet_enabled("demo", True)
                 save_pet_eye_config("demo", {"mode": "eyes", "record": False})
-                fake_overlay = _FakeOverlayProc()
-                fake_eye = _FakeEyeProc(
-                    [{"error": "camera_permission_denied", "message": "Denied"}]
-                )
+                fake_eye = _FakeEyeProc([{"error": "camera_permission_denied", "message": "Denied"}])
                 panes = [{"id": 1, "is_plugin": False, "is_focused": True, "pane_x": 0, "pane_y": 0, "pane_width": 80, "pane_height": 24}]
-                with (
-                    mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=(0.0, 0.0, 1000.0, 800.0)),
-                    mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}),
-                    mock.patch("panemog.pet.list_panes", return_value=panes),
-                    mock.patch("panemog.pet.list_tabs", return_value=[]),
-                    mock.patch("panemog.pet.list_pane_states", return_value=[]),
-                    mock.patch("panemog.pet.time.monotonic", side_effect=[10.0, 10.2, 10.4, 10.6]),
-                    mock.patch("panemog.pet.time.sleep"),
-                ):
-                    rc = run_pet_daemon(
+                with _eye_daemon_patches((0.0, 0.0, 1000.0, 800.0), panes, monotonic=[10.0, 10.2, 10.4, 10.6]):
+                    rc = run_eye_daemon(
                         "demo",
                         DEFAULT_CONFIG,
                         max_iterations=1,
-                        spawn_overlay_fn=lambda _p: fake_overlay,
+                        spawn_overlay_fn=lambda _p: _FakeOverlayProc(),
                         binary_path=Path("/fake/pet"),
                         spawn_eye_fn=lambda _p, _cfg: fake_eye,
                         eye_binary_path=Path("/fake/eye"),
                     )
 
                 self.assertEqual(rc, 0)
-                sent = [json.loads(line) for line in fake_overlay.stdin.lines]
-                self.assertIn("camera_permission", sent[0].get("whisper", ""))
+                self.assertIn("CAMERA_PERMISSION", (read_eye_notice("demo") or "").upper())
                 self.assertEqual(load_pet_eye_config("demo")["mode"], "off")
+
+    def test_daemon_exits_after_mode_goes_off_and_releases_lock(self) -> None:
+        from panemog.eye import _probe_eye_lock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
+                save_pet_eye_config("demo", {"mode": "focus", "record": False})
+                fake_overlay = _FakeOverlayProc()
+                fake_eye = _FakeEyeProc([])
+                clock = [10.0]
+                iters = [0]
+
+                def _sleep(_sec: float) -> None:
+                    iters[0] += 1
+                    clock[0] += 1.0
+                    if iters[0] == 2:
+                        save_pet_eye_config("demo", {"mode": "off"})
+
+                with (
+                    _eye_daemon_patches((0.0, 0.0, 1000.0, 800.0), [], monotonic=lambda: clock[0], sleep=_sleep),
+                    mock.patch("panemog.eye.set_pane_border_style", return_value=True),
+                    mock.patch("panemog.eye.set_session_theme_mode", return_value=True),
+                    mock.patch("panemog.eye.list_sessions", return_value=[("demo", False)]),
+                ):
+                    rc = run_eye_daemon(
+                        "demo",
+                        DEFAULT_CONFIG,
+                        max_iterations=50,
+                        spawn_overlay_fn=lambda _p: fake_overlay,
+                        binary_path=Path("/fake/pet"),
+                        spawn_eye_fn=lambda _p, _cfg: fake_eye,
+                        eye_binary_path=Path("/fake/eye"),
+                    )
+                self.assertEqual(rc, 0)
+                # Off at iteration ~3, then ~3 s idle: well before the 50-iteration cap.
+                self.assertLess(iters[0], 10)
+                self.assertTrue(fake_eye.terminated or fake_eye.waited)
+                self.assertTrue(fake_overlay.stdin.closed)
+                self.assertFalse(_probe_eye_lock("demo")[0])
+                self.assertTrue(eye_lock_path("demo").exists())
+
+
+class TestPetReadsSharedGaze(unittest.TestCase):
+    def _run_pet(self, mode: str, gaze: dict | None, states_seq=None):
+        from panemog.pet_eye import write_eye_gaze
+
+        save_pet_enabled("demo", True)
+        save_pet_eye_config("demo", {"mode": mode, "record": False})
+        if gaze is not None:
+            write_eye_gaze("demo", {**gaze, "ts": time.time() + 60.0})
+        fake_overlay = _FakeOverlayProc()
+        panes = [
+            {"id": 1, "is_plugin": False, "is_focused": True, "pane_x": 0, "pane_y": 0, "pane_width": 40, "pane_height": 24},
+            {"id": 2, "is_plugin": False, "is_focused": False, "pane_x": 40, "pane_y": 0, "pane_width": 40, "pane_height": 24},
+        ]
+        clock = [10.0]
+
+        def _advance_sleep(_sec: float) -> None:
+            clock[0] += 3.0
+
+        states_patch = (
+            mock.patch("panemog.pet.list_pane_states", side_effect=states_seq)
+            if states_seq
+            else mock.patch("panemog.pet.list_pane_states", return_value=[])
+        )
+        with (
+            mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=(0.0, 0.0, 1000.0, 800.0)),
+            mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}),
+            mock.patch("panemog.pet.list_panes", return_value=panes),
+            mock.patch("panemog.pet.list_tabs", return_value=[]),
+            states_patch,
+            mock.patch("panemog.pet.time.monotonic", side_effect=lambda: clock[0]),
+            mock.patch("panemog.pet.time.sleep", side_effect=_advance_sleep),
+        ):
+            rc = run_pet_daemon(
+                "demo",
+                DEFAULT_CONFIG,
+                max_iterations=2,
+                spawn_overlay_fn=lambda _p: fake_overlay,
+                binary_path=Path("/fake/pet"),
+            )
+        self.assertEqual(rc, 0)
+        return [json.loads(line) for line in fake_overlay.stdin.lines]
+
+    def test_follow_mode_steers_pet_toward_shared_gaze_and_keeps_alerts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
+                sent = self._run_pet(
+                    "follow",
+                    {"nx": 0.75, "ny": 0.25, "gaze_x": 0.5, "gaze_y": 0.5, "blink": True, "wink": None, "rec": False},
+                    states_seq=[[], [{"pane_id": "2", "status": "waiting"}], []],
+                )
+                self.assertEqual(sent[0]["eye_mode"], "follow")
+                self.assertFalse(sent[0]["eye_reticle"])
+                self.assertTrue(sent[0]["eye_blink"])
+                self.assertEqual(sent[0]["eye_gaze_x"], 0.5)
+                self.assertFalse(sent[0]["hide"])
+                self.assertEqual(sent[1]["mood"], "alert")
+                self.assertLess(sent[1]["x"], 850.0)
+                self.assertGreater(sent[1]["x"], 100.0)
+
+    def test_pet_ignores_gaze_in_focus_mode_and_stale_samples(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
+                sent = self._run_pet("focus", {"nx": 0.75, "ny": 0.25, "gaze_x": 0.5, "gaze_y": 0.5})
+                self.assertEqual(sent[0]["eye_mode"], "off")
+                self.assertNotIn("eye_gaze_x", sent[0])
+                from panemog.pet_eye import write_eye_gaze
+
+                write_eye_gaze("demo", {"nx": 0.9, "ny": 0.9, "gaze_x": 0.8, "gaze_y": -0.8, "ts": time.time() - 30.0})
+                sent2 = self._run_pet("follow", None)
+                self.assertEqual(sent2[0]["eye_mode"], "follow")
+                self.assertNotIn("eye_gaze_x", sent2[0])  # stale sample ignored
 
 
 class TestPetEyeCLI(unittest.TestCase):
@@ -542,8 +649,9 @@ class TestPetEyeCLI(unittest.TestCase):
 
                 # 2. on -> follow -> toggle (off)
                 with (
-                    mock.patch("panemog.pet.ensure_pet_daemon", return_value=False),
-                    mock.patch("panemog.pet.list_cameras", return_value=[{"name": "Studio Display Camera", "default": True, "device_type": "built_in", "id": "cam1"}]),
+                    mock.patch("panemog.eye.ensure_eye_daemon", return_value=False),
+                    mock.patch("panemog.eye.ensure_pet_daemon", return_value=False),
+                    mock.patch("panemog.eye.list_cameras", return_value=[{"name": "Studio Display Camera", "default": True, "device_type": "built_in", "id": "cam1"}]),
                 ):
                     out = io.StringIO()
                     with redirect_stdout(out):
@@ -674,7 +782,7 @@ class TestPetEyeCLI(unittest.TestCase):
                 # 4. cmd_pet eye calibrate spawns 100%x100% borderless floating pane + disclaimer
                 parser = argparse.ArgumentParser()
                 configure_pet_parser(parser)
-                with mock.patch("panemog.pet.new_pane", return_value=(True, "terminal_99")) as mock_np:
+                with mock.patch("panemog.eye.new_pane", return_value=(True, "terminal_99")) as mock_np:
                     out = io.StringIO()
                     with redirect_stdout(out):
                         rc = cmd_pet(parser.parse_args(["eye", "calibrate", "-s", "demo"]))
@@ -690,7 +798,7 @@ class TestPetEyeCLI(unittest.TestCase):
                 self.assertEqual(kwargs["height"], "100%")
 
                 # 5. JSON mode returns disclaimer without opening a Zellij pane
-                with mock.patch("panemog.pet.new_pane") as mock_np_json:
+                with mock.patch("panemog.eye.new_pane") as mock_np_json:
                     out = io.StringIO()
                     with redirect_stdout(out):
                         rc = cmd_pet(parser.parse_args(["eye", "calibrate", "-s", "demo", "--json"]))
@@ -721,8 +829,8 @@ class TestPetEyeCLI(unittest.TestCase):
                 # 7. --tui closes its own floating pane on exit even when cancelled
                 with (
                     mock.patch.dict(os.environ, {"ZELLIJ_PANE_ID": "25"}, clear=False),
-                    mock.patch("panemog.pet.run_eye_pursuit_calibration_tui", return_value=1),
-                    mock.patch("panemog.pet.close_pane") as mock_close,
+                    mock.patch("panemog.eye.run_eye_pursuit_calibration_tui", return_value=1),
+                    mock.patch("panemog.eye.close_pane") as mock_close,
                 ):
                     rc = cmd_pet(parser.parse_args(["eye", "calibrate", "--tui", "-s", "demo"]))
                 self.assertEqual(rc, 0)
@@ -839,11 +947,11 @@ class TestPetEyeCLI(unittest.TestCase):
                 self.assertIsNotNone(saved_cfg["cal_affine"])
                 self.assertEqual(len(saved_cfg["cal_affine"]), 6)
 
-                # 5. Daemon cal_stream_start hides CyberPet and forwards 6-D features into stream
+                # 5. Eye daemon cal_stream_start forwards 6-D features into the stream
                 save_pet_enabled("demo", True)
                 save_pet_eye_config("demo", {"mode": "follow", "record": False})
                 daemon_stream = Path(tmp) / "daemon_cal.jsonl"
-                queue_pet_action("demo", {"action": "eye", "sub": "cal_stream_start", "path": str(daemon_stream)})
+                queue_eye_action("demo", {"sub": "cal_stream_start", "path": str(daemon_stream)})
                 fake_overlay = _FakeOverlayProc()
                 sample_feats = [0.12, -0.05, 0.22, -0.18, 0.04, -0.02]
                 fake_eye = _FakeEyeProc(
@@ -854,13 +962,13 @@ class TestPetEyeCLI(unittest.TestCase):
                 with (
                     mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=(0.0, 0.0, 1000.0, 800.0)),
                     mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}),
-                    mock.patch("panemog.pet.list_panes", return_value=single_pane),
-                    mock.patch("panemog.pet.list_tabs", return_value=[]),
-                    mock.patch("panemog.pet.list_pane_states", return_value=[]),
+                    mock.patch("panemog.eye.list_panes", return_value=single_pane),
+                    mock.patch("panemog.eye.list_tabs", return_value=[]),
+                    mock.patch("panemog.eye.list_pane_states", return_value=[]),
                     mock.patch("panemog.pet.time.monotonic", side_effect=[10.0, 11.0, 12.0, 13.0]),
                     mock.patch("panemog.pet.time.sleep"),
                 ):
-                    rc = run_pet_daemon(
+                    rc = run_eye_daemon(
                         "demo",
                         DEFAULT_CONFIG,
                         max_iterations=1,
@@ -870,8 +978,8 @@ class TestPetEyeCLI(unittest.TestCase):
                         eye_binary_path=Path("/fake/eye"),
                     )
                 self.assertEqual(rc, 0)
-                sent_cal = [json.loads(ln) for ln in fake_overlay.stdin.lines]
-                self.assertTrue(sent_cal[0]["hide"])
+                # follow mode: the eye daemon draws no reticle, so nothing reaches its overlay
+                self.assertEqual(fake_overlay.stdin.lines, [])
                 lines = [json.loads(ln) for ln in daemon_stream.read_text(encoding="utf-8").splitlines() if ln.strip()]
                 self.assertEqual(len(lines), 1)
                 self.assertAlmostEqual(lines[0]["raw_gaze_x"], 0.25, places=4)
@@ -964,18 +1072,18 @@ class TestPetEyeCLI(unittest.TestCase):
                 with (
                     mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=win_rect),
                     mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}),
-                    mock.patch("panemog.pet.list_panes", return_value=panes),
-                    mock.patch("panemog.pet.list_tabs", return_value=[]),
-                    mock.patch("panemog.pet.list_pane_states", return_value=[]),
-                    mock.patch("panemog.pet.focus_pane_id", return_value=True) as mock_focus,
-                    mock.patch("panemog.pet._acknowledge_pane_click", return_value=True) as mock_ack,
-                    mock.patch("panemog.pet.set_pane_border_style", return_value=True) as mock_border,
-                    mock.patch("panemog.pet.set_session_theme_mode", return_value=True) as mock_theme,
-                    mock.patch("panemog.pet.get_left_click_count", return_value=1),
+                    mock.patch("panemog.eye.list_panes", return_value=panes),
+                    mock.patch("panemog.eye.list_tabs", return_value=[]),
+                    mock.patch("panemog.eye.list_pane_states", return_value=[]),
+                    mock.patch("panemog.eye.focus_pane_id", return_value=True) as mock_focus,
+                    mock.patch("panemog.eye._acknowledge_pane_click", return_value=True) as mock_ack,
+                    mock.patch("panemog.eye.set_pane_border_style", return_value=True) as mock_border,
+                    mock.patch("panemog.eye.set_session_theme_mode", return_value=True) as mock_theme,
+                    mock.patch("panemog.eye.get_left_click_count", return_value=1),
                     mock.patch("panemog.pet.time.monotonic", side_effect=lambda: clock[0]),
                     mock.patch("panemog.pet.time.sleep", side_effect=_advance_sleep),
                 ):
-                    rc = run_pet_daemon(
+                    rc = run_eye_daemon(
                         "demo",
                         DEFAULT_CONFIG,
                         max_iterations=2,
@@ -1147,19 +1255,19 @@ class TestPetEyeCLI(unittest.TestCase):
                 with (
                     mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=win_rect),
                     mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}),
-                    mock.patch("panemog.pet.list_panes", return_value=panes),
-                    mock.patch("panemog.pet.list_tabs", return_value=[]),
-                    mock.patch("panemog.pet.list_pane_states", return_value=[]),
-                    mock.patch("panemog.pet.focus_pane_id", return_value=True),
-                    mock.patch("panemog.pet._acknowledge_pane_click", return_value=True),
-                    mock.patch("panemog.pet.set_pane_border_style", return_value=True),
-                    mock.patch("panemog.pet.set_session_theme_mode", return_value=True),
-                    mock.patch("panemog.pet.get_left_click_count", side_effect=lambda: next(clicks, 6)),
-                    mock.patch("panemog.pet.get_mouse_location", return_value=(750.0, 400.0)),
+                    mock.patch("panemog.eye.list_panes", return_value=panes),
+                    mock.patch("panemog.eye.list_tabs", return_value=[]),
+                    mock.patch("panemog.eye.list_pane_states", return_value=[]),
+                    mock.patch("panemog.eye.focus_pane_id", return_value=True),
+                    mock.patch("panemog.eye._acknowledge_pane_click", return_value=True),
+                    mock.patch("panemog.eye.set_pane_border_style", return_value=True),
+                    mock.patch("panemog.eye.set_session_theme_mode", return_value=True),
+                    mock.patch("panemog.eye.get_left_click_count", side_effect=lambda: next(clicks, 6)),
+                    mock.patch("panemog.eye.get_mouse_location", return_value=(750.0, 400.0)),
                     mock.patch("panemog.pet.time.monotonic", side_effect=lambda: c_clock[0]),
                     mock.patch("panemog.pet.time.sleep", side_effect=_step_sleep),
                 ):
-                    rc = run_pet_daemon(
+                    rc = run_eye_daemon(
                         "demo",
                         DEFAULT_CONFIG,
                         max_iterations=2,
@@ -1182,7 +1290,7 @@ class TestPetEyeCLI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
                 save_pet_eye_config("demo", {"mode": "off"})
-                with mock.patch("panemog.pet.new_pane") as m_pane:
+                with mock.patch("panemog.eye.new_pane") as m_pane:
                     out = io.StringIO()
                     with redirect_stdout(out):
                         rc = pet_main(["eye", "calibrate", "--if-active", "-s", "demo", "--json"])
@@ -1192,9 +1300,9 @@ class TestPetEyeCLI(unittest.TestCase):
 
                 save_pet_eye_config("demo", {"mode": "focus"})
                 with (
-                    mock.patch("panemog.pet.list_panes", return_value=[]),
-                    mock.patch("panemog.pet.list_tabs", return_value=[]),
-                    mock.patch("panemog.pet.new_pane", return_value=(True, "terminal_99")) as m_pane,
+                    mock.patch("panemog.eye.list_panes", return_value=[]),
+                    mock.patch("panemog.eye.list_tabs", return_value=[]),
+                    mock.patch("panemog.eye.new_pane", return_value=(True, "terminal_99")) as m_pane,
                     redirect_stdout(io.StringIO()),
                 ):
                     rc2 = pet_main(["eye", "calibrate", "--if-active", "-s", "demo"])
@@ -1285,10 +1393,10 @@ class TestPetEyeCLI(unittest.TestCase):
                 self.assertEqual(load_pet_eye_config("demo")["engine"], "unigaze")
                 with (
                     mock.patch(
-                        "panemog.pet.setup_sota_eye_runtime",
+                        "panemog.eye.setup_sota_eye_runtime",
                         return_value={"ok": True, "engine": "unigaze", "model": "unigaze_b16", "infer_ms": 22.0},
                     ) as m_setup,
-                    mock.patch("panemog.pet.queue_pet_action") as m_queue,
+                    mock.patch("panemog.eye.queue_eye_action") as m_queue,
                 ):
                     out = io.StringIO()
                     with redirect_stdout(out):
@@ -1296,13 +1404,13 @@ class TestPetEyeCLI(unittest.TestCase):
                 self.assertEqual(rc, 0)
                 self.assertTrue(json.loads(out.getvalue())["ok"])
                 self.assertIsNone(m_setup.call_args.kwargs["progress"])  # no bar in JSON mode
-                m_queue.assert_called_with("demo", {"action": "eye", "sub": "reload"})
+                m_queue.assert_called_with("demo", {"sub": "reload"})
                 self.assertIsNone(load_pet_eye_config("demo")["cal_model"])
 
                 # Switching to an installed model saves config
                 with (
-                    mock.patch("panemog.pet.sota_runtime_status", return_value={"ready": True}),
-                    mock.patch("panemog.pet.queue_pet_action"),
+                    mock.patch("panemog.eye.sota_runtime_status", return_value={"ready": True}),
+                    mock.patch("panemog.eye.queue_eye_action"),
                     redirect_stdout(io.StringIO()),
                 ):
                     rc_e = pet_main(["eye", "model", "unigaze_h14", "-s", "demo", "--json"])
@@ -1313,7 +1421,7 @@ class TestPetEyeCLI(unittest.TestCase):
                 with redirect_stdout(io.StringIO()):
                     self.assertEqual(pet_main(["eye", "model", "nope", "-s", "demo", "--json"]), 2)
                 with (
-                    mock.patch("panemog.pet.sota_runtime_status", return_value={"ready": False}),
+                    mock.patch("panemog.eye.sota_runtime_status", return_value={"ready": False}),
                     redirect_stdout(io.StringIO()),
                 ):
                     self.assertEqual(pet_main(["eye", "model", "unigaze_l16", "-s", "demo", "--json"]), 2)
@@ -1323,9 +1431,9 @@ class TestPetEyeCLI(unittest.TestCase):
             with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
                 save_pet_eye_config("demo", {"mode": "off"})
                 with (
-                    mock.patch("panemog.pet.sota_runtime_status", return_value={"ready": False}),
-                    mock.patch("panemog.pet.setup_sota_eye_runtime") as m_setup,
-                    mock.patch("panemog.pet.queue_pet_action") as m_queue,
+                    mock.patch("panemog.eye.sota_runtime_status", return_value={"ready": False}),
+                    mock.patch("panemog.eye.setup_sota_eye_runtime") as m_setup,
+                    mock.patch("panemog.eye.queue_eye_action") as m_queue,
                 ):
                     out = io.StringIO()
                     with redirect_stdout(out):
@@ -1338,17 +1446,17 @@ class TestPetEyeCLI(unittest.TestCase):
 
                 # --yes accepts the download, runs setup, then enables focus mode
                 with (
-                    mock.patch("panemog.pet.sota_runtime_status", return_value={"ready": False}),
-                    mock.patch("panemog.pet.eye_download_plan", return_value={
+                    mock.patch("panemog.eye.sota_runtime_status", return_value={"ready": False}),
+                    mock.patch("panemog.eye.eye_download_plan", return_value={
                         "ready": False, "label": "UniGaze-B", "total_mb": 350, "disk_mb": 1050,
                         "license_url": "https://example.invalid/LICENSE",
                     }),
                     mock.patch(
-                        "panemog.pet.setup_sota_eye_runtime",
+                        "panemog.eye.setup_sota_eye_runtime",
                         return_value={"ok": True, "model": "unigaze_b16", "infer_ms": 22.0},
                     ) as m_setup2,
-                    mock.patch("panemog.pet.queue_pet_action"),
-                    mock.patch("panemog.pet.load_pet_enabled", return_value=True),
+                    mock.patch("panemog.eye.queue_eye_action"),
+                    mock.patch("panemog.eye.load_pet_enabled", return_value=True),
                     redirect_stdout(io.StringIO()),
                     mock.patch("sys.stderr", io.StringIO()),
                 ):
@@ -1524,6 +1632,18 @@ class TestPetEyeCLI(unittest.TestCase):
         self.assertIn("STOP", wide)
         narrow = render_eye_topbar_line(24, mode="focus", rec=False, engine="vision")
         self.assertIn("EYE FOCUS", narrow)
+
+        # Eye daemon notices replace the GPU segment in amber, and expire on their own
+        noticed = render_eye_topbar_line(180, boot={"pending": True, "remaining": 14.2, "eta": 22.0}, notice="Eye calibrated ★")
+        self.assertIn("EYE CALIBRATED ★", noticed)
+        self.assertNotIn("GPU [", noticed)
+        self.assertIn("Cmd+R", noticed)
+        from panemog.pet_eye import read_eye_notice, write_eye_notice
+
+        with tempfile.TemporaryDirectory() as tmp:
+            write_eye_notice("demo", "voice in use", ttl=2.0, base_dir=Path(tmp))
+            self.assertEqual(read_eye_notice("demo", Path(tmp)), "voice in use")
+            self.assertIsNone(read_eye_notice("demo", Path(tmp), now=time.time() + 5.0))
 
         # 4. Realtime smooth-pursuit calibration compensates lag and fits 15-D SOTA model
         with tempfile.TemporaryDirectory() as tmp:
@@ -1720,8 +1840,8 @@ class TestPetEyeCLI(unittest.TestCase):
                 save_pet_eye_config("demo", {"mode": "focus", "record": False, "gain_x": 1.0, "gain_y": 1.0})
                 fake_overlay = _FakeOverlayProc()
                 eye_lines = [
-                    json.dumps({"detected": True, "gaze_x": 0.65, "gaze_y": 0.0, "blink": False, "ts": 1.0}),
-                    json.dumps({"detected": True, "gaze_x": 0.65, "gaze_y": 0.0, "blink": False, "ts": 1.4}),
+                    {"detected": True, "gaze_x": 0.65, "gaze_y": 0.0, "blink": False, "ts": 1.0},
+                    {"detected": True, "gaze_x": 0.65, "gaze_y": 0.0, "blink": False, "ts": 1.4},
                 ]
                 fake_eye = _FakeEyeProc(eye_lines)
                 panes = [
@@ -1737,19 +1857,19 @@ class TestPetEyeCLI(unittest.TestCase):
                 with (
                     mock.patch("panemog.pet.get_frontmost_window_if_owner", return_value=win_rect),
                     mock.patch("panemog.pet.query_wezterm_active_pane", return_value={"title": "demo | claude"}),
-                    mock.patch("panemog.pet.list_panes", return_value=panes),
-                    mock.patch("panemog.pet.list_tabs", return_value=[]),
-                    mock.patch("panemog.pet.list_pane_states", return_value=[]),
-                    mock.patch("panemog.pet.focus_pane_id", return_value=True) as mock_focus,
-                    mock.patch("panemog.pet._acknowledge_pane_click", return_value=True),
-                    mock.patch("panemog.pet.set_pane_border_style", return_value=True),
-                    mock.patch("panemog.pet.set_session_theme_mode", return_value=True),
-                    mock.patch("panemog.pet.get_left_click_count", return_value=1),
-                    mock.patch("panemog.pet.is_mouse_button_down", side_effect=lambda b: b == 4),
+                    mock.patch("panemog.eye.list_panes", return_value=panes),
+                    mock.patch("panemog.eye.list_tabs", return_value=[]),
+                    mock.patch("panemog.eye.list_pane_states", return_value=[]),
+                    mock.patch("panemog.eye.focus_pane_id", return_value=True) as mock_focus,
+                    mock.patch("panemog.eye._acknowledge_pane_click", return_value=True),
+                    mock.patch("panemog.eye.set_pane_border_style", return_value=True),
+                    mock.patch("panemog.eye.set_session_theme_mode", return_value=True),
+                    mock.patch("panemog.eye.get_left_click_count", return_value=1),
+                    mock.patch("panemog.eye.is_mouse_button_down", side_effect=lambda b: b == 4),
                     mock.patch("panemog.pet.time.monotonic", side_effect=lambda: clock[0]),
                     mock.patch("panemog.pet.time.sleep", side_effect=_advance_sleep),
                 ):
-                    rc = run_pet_daemon(
+                    rc = run_eye_daemon(
                         "demo",
                         DEFAULT_CONFIG,
                         max_iterations=2,
@@ -1762,6 +1882,8 @@ class TestPetEyeCLI(unittest.TestCase):
                 self.assertEqual(rc, 0)
                 mock_focus.assert_not_called()
                 sent = [json.loads(line) for line in fake_overlay.stdin.lines]
+                self.assertTrue(sent)
+                self.assertTrue(all(frame.get("eye_reticle") for frame in sent))
                 self.assertTrue(all(frame.get("eye_dwell") == 0.0 for frame in sent))
 
 

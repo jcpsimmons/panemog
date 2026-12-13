@@ -909,10 +909,12 @@ _SIMPLE_COMMANDS: dict[str, tuple[str, str]] = {
     "context-inject": ("panemog.agent_context", "cmd_context_inject"),
     "scores": ("panemog.scores", "cmd_scores"),
     "pet": ("panemog.pet", "cmd_pet"),
+    "eye": ("panemog.eye", "cmd_eye"),
     "konami": ("panemog.konami", "cmd_konami"),
     "cart": ("panemog.cartridge", "cmd_cart"),
     "_mouse": ("panemog.mouse_daemon", "cmd__mouse"),
     "_pet": ("panemog.pet", "cmd__pet"),
+    "_eye": ("panemog.eye", "cmd__eye"),
     "_vibe": ("panemog.vibe", "cmd__vibe"),
 }
 

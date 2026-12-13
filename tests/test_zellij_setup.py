@@ -91,9 +91,9 @@ class ZellijSetupPathAndRenderTests(unittest.TestCase):
                 full,
             )
         self.assertIn('bind "Alt Shift g" { Run "/usr/local/bin/mog" "pet" "game" "toggle"', full)
-        self.assertIn('bind "Alt Shift e" { Run "/usr/local/bin/mog" "pet" "eye" "off"', full)
+        self.assertIn('bind "Alt Shift e" { Run "/usr/local/bin/mog" "eye" "off"', full)
         self.assertIn(
-            'bind "Alt Shift c" { Run "/usr/local/bin/mog" "pet" "eye" "calibrate" "--if-active"',
+            'bind "Alt Shift c" { Run "/usr/local/bin/mog" "eye" "calibrate" "--if-active"',
             full,
         )
 

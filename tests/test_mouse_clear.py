@@ -969,8 +969,8 @@ class SetupWeztermTests(unittest.TestCase):
             self.assertIn('key = "r"', snippet)
             self.assertIn('mods = "SUPER"', snippet)
             self.assertIn("ReloadConfiguration", snippet)
-            self.assertIn('"/opt/mog", "pet", "eye", "off"', snippet)
-            self.assertIn('"/opt/mog", "pet", "eye", "calibrate", "--if-active"', snippet)
+            self.assertIn('"/opt/mog", "eye", "off"', snippet)
+            self.assertIn('"/opt/mog", "eye", "calibrate", "--if-active"', snippet)
             self.assertIn("WheelDown", snippet)
             self.assertIn("ScrollByCurrentEventWheelDelta", snippet)
 

@@ -918,7 +918,7 @@ def stop_mouse_daemon(session: str) -> bool:
 
 
 def is_eye_focus_active(session: str) -> bool:
-    """Return True when CyberPet eye-tracking focus mode is actively running."""
+    """Return True when eye-tracking focus mode is on and the ``mog _eye`` daemon is running."""
     eye_path = state_dir() / "pet" / f"{_safe_segment(session)}.eye.json"
     if not eye_path.is_file():
         return False
@@ -928,7 +928,7 @@ def is_eye_focus_active(session: str) -> bool:
         return False
     if not isinstance(raw, dict) or str(raw.get("mode") or "off").strip().lower() != "focus":
         return False
-    lock_path = state_dir() / f"pet-{_safe_segment(session)}.lock"
+    lock_path = state_dir() / f"eye-{_safe_segment(session)}.lock"
     if not lock_path.exists():
         return False
     try:
