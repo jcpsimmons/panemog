@@ -717,7 +717,7 @@ class TestPetEyeCLI(unittest.TestCase):
         # 1. Floating pane command builder includes fullscreen 100%x100% + borderless flags
         cmd = build_new_pane_cmd(
             "demo",
-            ["mog", "pet", "eye", "calibrate", "--tui"],
+            ["mog", "eye", "calibrate", "--tui"],
             name="eye-calibrate",
             floating=True,
             close_on_exit=True,

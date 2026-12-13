@@ -324,6 +324,20 @@ def _mog_cmd() -> list[str]:
 # -- daemon --------------------------------------------------------------------------
 
 
+def _os_notify(title: str, body: str) -> None:
+    """Best-effort macOS notification (for errors the closed top bar can't show)."""
+    if sys.platform != "darwin":
+        return
+    script = f"display notification {json.dumps(body)} with title {json.dumps(title)}"
+    try:
+        subprocess.Popen(
+            ["osascript", "-e", script],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        pass
+
+
 def run_eye_daemon(
     session: str,
     cfg: dict[str, Any],
@@ -563,7 +577,7 @@ def run_eye_daemon(
                     click_calibrator.seed_anchors(eye_cfg.get("cal_anchors"))
                     gaze_stabilizer.reset()
                     gaze_focus_tracker.reset()
-                    _notice("EYE CALIBRATED ★", 3.0)
+                    _notice("EYE CALIBRATED ★", 7.0)
                 elif sub == "reload":
                     click_calibrator.seed_anchors(eye_cfg.get("cal_anchors"))
                     gaze_stabilizer.reset()
@@ -595,8 +609,13 @@ def run_eye_daemon(
                 if idle_since is None:
                     idle_since = now
                 if (now - idle_since) >= EYE_IDLE_EXIT_S and not _pending_eye_actions(session):
-                    log(f"[{session}] eye daemon stopping: eye mode off")
-                    break
+                    # Re-check: `mog eye focus` may have just turned it back on and, seeing
+                    # this daemon's lock, not spawned a new one.
+                    eye_cfg = load_pet_eye_config(session)
+                    if str(eye_cfg.get("mode") or "off") == "off":
+                        log(f"[{session}] eye daemon stopping: eye mode off")
+                        break
+                    idle_since = None
 
             # Keep the tracker alive through brief hides (app switch, pane churn).
             if front_rect is None:
@@ -675,6 +694,12 @@ def run_eye_daemon(
                             _notice(f"EYE ERR: {err_code[:24]}", 4.5)
                             eye_error_noticed = True
                         if err_code in ("camera_permission_denied", "no_camera_found"):
+                            if spawn_eye_fn is None:  # real daemon only; tests use a fake tracker
+                                _os_notify(
+                                    "Eye tracking stopped",
+                                    "No camera found." if err_code == "no_camera_found"
+                                    else "Camera access denied: allow your terminal in System Settings > Privacy > Camera.",
+                                )
                             eye_cfg["mode"] = "off"
                             save_pet_eye_config(session, eye_cfg)
                             log(f"[{session}] eye mode -> off ({err_code})")
@@ -815,7 +840,7 @@ def run_eye_daemon(
                 save_pet_eye_config(session, eye_cfg)
                 click_calibrator.seed_anchors([])
                 gaze_stabilizer.reset()
-                _notice("EYE CALIBRATED ★", 3.0)
+                _notice("EYE CALIBRATED ★", 7.0)
                 calibrating_started_at = -1.0
                 calibrating_until = -1.0
                 calibrating_samples = []
@@ -965,6 +990,10 @@ def run_eye_daemon(
                     try:
                         if overlay_bin is None and spawn_overlay_fn is None:
                             overlay_bin = ensure_pet_binary()
+                            if overlay_bin is None:
+                                # A failing swift build blocks this loop; don't retry for 5 min.
+                                last_overlay_spawn_ts = now + 300.0
+                                log(f"[{session}] eye overlay build failed; retrying in 5 min")
                         if overlay_bin is not None or spawn_overlay_fn is not None:
                             overlay_proc = overlay_spawner(overlay_bin or Path("panemog-pet-overlay"))
                             last_payload = None
@@ -1463,9 +1492,17 @@ def _handle_calibrate(
         queue_eye_action(target_session, {"sub": "cal_stream_stop"})
 
     def _daemon_up(target_session: str) -> bool:
-        if not _probe_eye_lock(target_session)[0]:
-            ensure_eye_daemon(target_session, config_path=config_override)
-        return bool(_probe_eye_lock(target_session)[0])
+        if _probe_eye_lock(target_session)[0]:
+            return True
+        ensure_eye_daemon(target_session, config_path=config_override)
+        # The new process needs a moment to import and take its lock; without this wait
+        # the calibration TUI would think there's no daemon and open a second camera tracker.
+        deadline = time.monotonic() + 4.0
+        while time.monotonic() < deadline:
+            if _probe_eye_lock(target_session)[0]:
+                return True
+            time.sleep(0.1)
+        return False
 
     targets_file = state_dir() / "pet" / f"{_safe_segment(session)}.eye.targets.json"
 
