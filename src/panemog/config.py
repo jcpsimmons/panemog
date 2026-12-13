@@ -106,6 +106,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "wispr_db_path": "~/Library/Application Support/Wispr Flow/flow.sqlite",
         "middle_click_zoom": True,
         "shift_right_click_clone": True,
+        "drag_resize": False,
     },
     "agents": {
         "agy": {
@@ -272,6 +273,7 @@ wispr_app_bundle = "com.github.wez.wezterm"
 wispr_db_path = "~/Library/Application Support/Wispr Flow/flow.sqlite"
 middle_click_zoom = true      # middle-click pane toggles fullscreen zoom
 shift_right_click_clone = true  # Shift+right-click pane clones it side-by-side
+drag_resize = false           # disable click-and-drag pane border resizing inside panemog sessions
 
 [agents.agy]
 command = ["agy"]

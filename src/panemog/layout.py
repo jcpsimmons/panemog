@@ -15,6 +15,26 @@ def kdl_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def render_layout_mousebinds_kdl(cfg: dict[str, Any] | None = None) -> list[str]:
+    """Return top-level Zellij ``mousebinds`` KDL lines for panemog session layouts.
+
+    When ``mouse.drag_resize`` is False (the default), overrides Zellij's
+    frame-border drag-resize bindings so clicking a border focuses the pane
+    instead of resizing it, without affecting non-panemog Zellij sessions.
+    """
+    mouse_cfg = (cfg or {}).get("mouse", {}) if isinstance(cfg, dict) else {}
+    if isinstance(mouse_cfg, dict) and bool(mouse_cfg.get("drag_resize", False)):
+        return []
+    return [
+        "mousebinds {",
+        "    shared {",
+        '        bind "Left" on="frame" { FocusPane; }',
+        '        bind "Ctrl Left" on="frame" { Ignore; }',
+        "    }",
+        "}",
+    ]
+
+
 def parse_terminal_command(
     terminal_command: str | None,
 ) -> tuple[str, list[str]] | None:
@@ -246,4 +266,8 @@ def generate_layout_kdl(
         lines.append("    }")
 
     lines.append("}")
+    mousebinds_lines = render_layout_mousebinds_kdl(cfg)
+    if mousebinds_lines:
+        lines.append("")
+        lines.extend(mousebinds_lines)
     return "\n".join(lines) + "\n"

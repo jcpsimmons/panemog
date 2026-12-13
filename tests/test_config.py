@@ -86,6 +86,15 @@ class ConfigTests(unittest.TestCase):
             "◯ ready",
         )
 
+    def test_mouse_drag_resize_default_and_override(self) -> None:
+        cfg = load_config(Path("/nonexistent/panemog-config.toml"))
+        self.assertIs(cfg["mouse"]["drag_resize"], False)
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "config.toml"
+            p.write_text("[mouse]\ndrag_resize = true\n", encoding="utf-8")
+            override = load_config(p)
+            self.assertIs(override["mouse"]["drag_resize"], True)
+
 
 if __name__ == "__main__":
     unittest.main()

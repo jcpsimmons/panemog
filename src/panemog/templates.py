@@ -16,7 +16,7 @@ from typing import Any
 
 from panemog.config import config_path, format_pane_title, get_agent_config, load_config
 from panemog.gitinfo import get_git_info
-from panemog.layout import kdl_escape, parse_terminal_command
+from panemog.layout import kdl_escape, parse_terminal_command, render_layout_mousebinds_kdl
 from panemog.mouse_daemon import ensure_mouse_daemon
 from panemog.presets import (
     _atomic_write_text,
@@ -521,6 +521,10 @@ def render_template_kdl(
         lines.append("    }")
 
     lines.append("}")
+    mousebinds_lines = render_layout_mousebinds_kdl(cfg)
+    if mousebinds_lines:
+        lines.append("")
+        lines.extend(mousebinds_lines)
     return "\n".join(lines) + "\n"
 
 

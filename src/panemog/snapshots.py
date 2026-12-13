@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from panemog.config import format_pane_title, get_agent_config, load_config
-from panemog.layout import kdl_escape, parse_terminal_command
+from panemog.layout import kdl_escape, parse_terminal_command, render_layout_mousebinds_kdl
 from panemog.state import (
     _safe_segment,
     load_pane_state,
@@ -757,6 +757,10 @@ def build_restore_kdl(
         lines.append("    }")
 
     lines.append("}")
+    mousebinds_lines = render_layout_mousebinds_kdl(cfg)
+    if mousebinds_lines:
+        lines.append("")
+        lines.extend(mousebinds_lines)
     return "\n".join(lines) + "\n"
 
 
