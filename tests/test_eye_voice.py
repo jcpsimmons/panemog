@@ -241,7 +241,7 @@ class TestScreenAgentOverride(unittest.TestCase):
     def test_footer_beats_stale_title(self) -> None:
         from panemog.eye_voice import F5, VoiceFollower, agent_from_screen
 
-        agy_screen = ">\n" + "─" * 20 + "\n? for shortcuts      auto · Orchestrator · Gemini 4 Neon · high\n"
+        agy_screen = ">\n" + "─" * 20 + "\n? for shortcuts      auto · Orchestrator · Gemini 4 Neon · high\n" + "\n" * 30
         claude_screen = "❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt\n"
         self.assertEqual(agent_from_screen(agy_screen), "agy")
         self.assertEqual(agent_from_screen(claude_screen), "claude")

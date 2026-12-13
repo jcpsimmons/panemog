@@ -122,7 +122,8 @@ _SCREEN_SIGS = (
 
 def agent_from_screen(screen: str) -> str | None:
     """Which voice-capable CLI the pane is showing, judged from its last lines."""
-    tail = "\n".join(screen.splitlines()[-8:])
+    lines = [ln for ln in screen.splitlines() if ln.strip()]  # dumps end in blank rows
+    tail = "\n".join(lines[-8:])
     hits = [name for name, rx in _SCREEN_SIGS if rx.search(tail)]
     return hits[0] if len(hits) == 1 else None
 
