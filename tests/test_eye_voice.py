@@ -108,6 +108,14 @@ class TestTitleInference(unittest.TestCase):
         self.assertEqual(f("○ new session"), ("", "idle"))
 
 
+class TestTabCounterTitle(unittest.TestCase):
+    def test_wezterm_tab_prefix(self) -> None:
+        from panemog.mouse_clear import parse_session_from_title
+
+        self.assertEqual(parse_session_from_title("[1/2] panemog | 🔵 ✓ x"), "panemog")
+        self.assertEqual(parse_session_from_title("panemog | x"), "panemog")
+
+
 class TestEnableClaudeVoice(unittest.TestCase):
     def test_sets_only_voice_keys(self) -> None:
         import json

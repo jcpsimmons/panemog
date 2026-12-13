@@ -474,6 +474,9 @@ def parse_session_from_title(title: str | None) -> str | None:
     """Extract the Zellij session name from a ``<session> | ...`` terminal title."""
     if not title or not isinstance(title, str):
         return None
+    # WezTerm prefixes window titles with a tab counter ("[1/2] ") once a window has
+    # more than one tab; strip it before matching "<session> | ...".
+    title = re.sub(r"^\s*\[\d+/\d+\]\s*", "", title)
     match = _TITLE_SESSION_RE.match(title)
     if not match:
         return None

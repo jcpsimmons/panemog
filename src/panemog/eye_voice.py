@@ -284,6 +284,10 @@ class VoiceFollower:
         eyes_closed: bool,
     ) -> None:
         now = self._clock()
+        sig = (enabled, focused_pane, pane_agent.get(focused_pane or "", ""), pane_status.get(focused_pane or "", ""))
+        if sig != getattr(self, "_last_sig", None):
+            self._last_sig = sig
+            log(f"[{self.session}] voice tick enabled={sig[0]} focus={sig[1]} agent={sig[2]!r} status={sig[3]!r}")
         if not enabled:
             self._stop()
             return

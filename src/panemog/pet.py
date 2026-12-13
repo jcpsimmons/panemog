@@ -1288,6 +1288,7 @@ def run_pet_daemon(
         else None
     )
     voice_focus_pane: str | None = None
+    voice_dbg_last: tuple[Any, ...] | None = None
     last_eye_boot_pane_ts = -10.0
     eye_boot_prev_focus: list[str | None] = [None]
     eye_spawned_fps: float | None = None
@@ -2089,6 +2090,16 @@ def run_pet_daemon(
                 payload["hide"] = True
 
             if voice_follower is not None:
+                v_dbg = (
+                    eye_mode,
+                    bool(eye_cfg.get("voice", True)),
+                    bool(eye_boot.get("pending")),
+                    front_rect is not None,
+                    bool(payload.get("hide")),
+                )
+                if v_dbg != voice_dbg_last:
+                    voice_dbg_last = v_dbg
+                    log(f"[{session}] voice gate mode={v_dbg[0]} voice={v_dbg[1]} warming={v_dbg[2]} front={v_dbg[3]} hide={v_dbg[4]}")
                 voice_on = (
                     eye_mode == "focus"
                     and bool(eye_cfg.get("voice", True))
