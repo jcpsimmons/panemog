@@ -178,6 +178,54 @@ def ensure_claude_voice_enabled(settings_path: Path | None = None) -> bool:
     return True
 
 
+# Claude's hold-to-talk on Space types a few warm-up spaces that can stay in the prompt.
+# A modifier combo starts recording on the first keypress with no warm-up (Claude docs,
+# "voice-dictation"), so panemog adds this extra binding (Space keeps working) and holds it.
+CLAUDE_PTT_KEY = "meta+k"
+CLAUDE_PTT_BYTES = (27, 107)  # Option+K as a terminal sends it: ESC k
+SPACE_BYTES = (32,)
+
+
+def ensure_claude_ptt_binding(path: Path | None = None) -> bool:
+    """Make sure ``meta+k`` triggers ``voice:pushToTalk`` in Claude's Chat context.
+
+    Adds only that one binding; never replaces a different action on the key and never
+    rewrites a file it can't parse. Claude reloads keybindings live. True when usable.
+    """
+    path = path or (Path.home() / ".claude" / "keybindings.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"bindings": []}
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict) or not isinstance(data.setdefault("bindings", []), list):
+        return False
+    chat = next(
+        (b for b in data["bindings"] if isinstance(b, dict) and b.get("context") == "Chat"),
+        None,
+    )
+    if chat is None:
+        chat = {"context": "Chat", "bindings": {}}
+        data["bindings"].append(chat)
+    keys = chat.setdefault("bindings", {})
+    if not isinstance(keys, dict):
+        return False
+    current = keys.get(CLAUDE_PTT_KEY)
+    if current == "voice:pushToTalk":
+        return True
+    if current is not None:
+        return False  # the user bound Option+K to something else: leave it, use Space
+    keys[CLAUDE_PTT_KEY] = "voice:pushToTalk"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".panemog-tmp")
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        return False
+    log("added Option+K push-to-talk to Claude Code keybindings (no warm-up spaces)")
+    return True
+
+
 def strip_send_it(line: str) -> tuple[str, int] | None:
     """If ``line`` ends with "send it", return (kept text, chars to delete)."""
     m = SEND_IT_RE.search(line.rstrip("\n"))
@@ -226,9 +274,17 @@ def play_voice_cue(kind: str) -> None:
 
 
 class _HoldSpace:
-    """Emulate a held Space key by writing spaces at key-repeat rate."""
+    """Emulate a held key (Space, or Option+K) by writing it at key-repeat rate."""
 
-    def __init__(self, write: Callable[..., Any], session: str, pane: str, interval: float = 0.033) -> None:
+    def __init__(
+        self,
+        write: Callable[..., Any],
+        session: str,
+        pane: str,
+        interval: float = 0.033,
+        key: tuple[int, ...] = SPACE_BYTES,
+    ) -> None:
+        self.key = key
         self._write = write
         self._session = session
         self._pane = pane
@@ -240,7 +296,7 @@ class _HoldSpace:
 
     def _run(self) -> None:
         while not self._stop.is_set():
-            self._write(self._session, self._pane, 32)
+            self._write(self._session, self._pane, *self.key)
             self.sent += 1
             self._stop.wait(self._interval)
 
@@ -264,6 +320,8 @@ class VoiceFollower:
         claude_enable_fn: Callable[[], bool] = ensure_claude_voice_enabled,
         clock: Callable[[], float] = time.monotonic,
         mic: Any = None,
+        # Default off so tests never touch ~/.claude; the daemon passes the real one.
+        claude_ptt_fn: Callable[[], bool] = lambda: False,
     ) -> None:
         self.session = session
         self._write = write_bytes_fn
@@ -293,6 +351,7 @@ class VoiceFollower:
         self.hint: str | None = None
         # Pause detection (mic: object with set_active(bool) and level() -> dBFS | None).
         self._mic = mic
+        self._claude_ptt = claude_ptt_fn
         self._floor_db: float | None = None
         self._speech_s = 0.0
         self._last_voice_at = -1e9
@@ -317,7 +376,13 @@ class VoiceFollower:
                 if not self._claude_ready():
                     self.hint = self.hint or "CLAUDE: run /voice once"
                     return False
-            self._hold = _HoldSpace(self._write, self.session, tid)
+            try:
+                ptt = bool(self._claude_ptt())
+            except Exception:
+                ptt = False
+            self._hold = _HoldSpace(
+                self._write, self.session, tid, key=CLAUDE_PTT_BYTES if ptt else SPACE_BYTES
+            )
         else:
             return False
         self.active_pane, self.active_agent = pane, agent
@@ -547,7 +612,10 @@ class VoiceFollower:
                 self._verified = True
             else:
                 # Claude is not recording (voice off / not logged in): undo the typed spaces.
-                typed = self._hold.release() if self._hold is not None else 0
+                hold = self._hold
+                typed = hold.release() if hold is not None else 0
+                if hold is not None and hold.key != SPACE_BYTES:
+                    typed = 0  # Option+K types nothing
                 self._hold = None
                 if typed:
                     self._write(self.session, tid, *([BACKSPACE] * typed))

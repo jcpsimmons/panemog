@@ -344,3 +344,54 @@ class TestPauseCommit(unittest.TestCase):
         self._run(5.0, -62.0)
         self.assertEqual(self.vf.active_pane, "1")
         self.assertEqual(len(self.writes), 1)  # just the start
+
+
+class TestClaudePttBinding(unittest.TestCase):
+    def test_adds_binding_and_respects_user_choices(self) -> None:
+        import json as _json
+        import tempfile
+        from pathlib import Path as _P
+
+        from panemog.eye_voice import CLAUDE_PTT_BYTES, VoiceFollower, ensure_claude_ptt_binding
+
+        with tempfile.TemporaryDirectory() as td:
+            kb = _P(td) / "keybindings.json"
+            self.assertTrue(ensure_claude_ptt_binding(kb))  # created
+            data = _json.loads(kb.read_text())
+            self.assertEqual(data["bindings"][0]["bindings"]["meta+k"], "voice:pushToTalk")
+            # existing Chat block keeps its other keys
+            kb.write_text(_json.dumps({"bindings": [{"context": "Chat", "bindings": {"ctrl+e": "chat:externalEditor"}}]}))
+            self.assertTrue(ensure_claude_ptt_binding(kb))
+            keys = _json.loads(kb.read_text())["bindings"][0]["bindings"]
+            self.assertEqual(keys["ctrl+e"], "chat:externalEditor")
+            self.assertEqual(keys["meta+k"], "voice:pushToTalk")
+            # user bound Option+K elsewhere: leave it alone
+            kb.write_text(_json.dumps({"bindings": [{"context": "Chat", "bindings": {"meta+k": "chat:something"}}]}))
+            self.assertFalse(ensure_claude_ptt_binding(kb))
+            self.assertIn("chat:something", kb.read_text())
+            # unparseable: never overwritten
+            kb.write_text("{nope")
+            self.assertFalse(ensure_claude_ptt_binding(kb))
+            self.assertEqual(kb.read_text(), "{nope")
+
+        writes: list[tuple[str, tuple[int, ...]]] = []
+        vf = VoiceFollower(
+            "demo",
+            write_bytes_fn=lambda _s, pane, *b: writes.append((pane, tuple(b))),
+            dump_screen_fn=lambda _s, _p: "",
+            cue_fn=lambda _k: None,
+            claude_ready_fn=lambda: True,
+            claude_enable_fn=lambda: False,
+            clock=FakeClock(),
+            claude_ptt_fn=lambda: True,
+        )
+        orig = eye_voice.START_DWELL_S
+        eye_voice.START_DWELL_S = 0.0
+        try:
+            vf.tick(enabled=True, focused_pane="3", pane_agent={"3": "claude"}, pane_status={"3": "idle"}, eyes_closed=False)
+            time.sleep(0.08)
+        finally:
+            eye_voice.START_DWELL_S = orig
+            vf.stop()
+        self.assertTrue(writes)
+        self.assertTrue(all(w == ("terminal_3", CLAUDE_PTT_BYTES) for w in writes))

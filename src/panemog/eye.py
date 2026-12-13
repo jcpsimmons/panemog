@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from panemog.config import load_config
-from panemog.eye_voice import ClosedEyeDetector
+from panemog.eye_voice import ClosedEyeDetector, ensure_claude_ptt_binding
 from panemog.mic_level import MicLevelMonitor
 from panemog.eye_voice import VoiceFollower, agent_status_from_title
 from panemog.mouse_daemon import (
@@ -442,6 +442,7 @@ def run_eye_daemon(
             write_bytes_fn=write_bytes,
             dump_screen_fn=lambda sess, pane: dump_screen(sess, pane),
             mic=MicLevelMonitor(),
+            claude_ptt_fn=ensure_claude_ptt_binding,
         )
         if spawn_eye_fn is None
         else None
