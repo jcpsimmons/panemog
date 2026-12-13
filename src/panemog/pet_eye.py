@@ -582,6 +582,29 @@ def eye_config_path(session: str, base_dir: Path | str | None = None) -> Path:
     return root / "pet" / f"{_safe_segment(session)}.eye.json"
 
 
+def eye_boot_status_path(session: str, base_dir: Path | str | None = None) -> Path:
+    root = Path(base_dir) if base_dir is not None else state_dir()
+    return root / "pet" / f"{_safe_segment(session)}.eye.boot.json"
+
+
+def write_eye_boot_status(session: str, status: dict[str, Any], base_dir: Path | str | None = None) -> None:
+    """Publish the tracker warm-up state (daemon -> topbar)."""
+    try:
+        path = eye_boot_status_path(session, base_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _atomic_write_text(path, json.dumps(status) + "\n")
+    except OSError:
+        pass
+
+
+def read_eye_boot_status(session: str, base_dir: Path | str | None = None) -> dict[str, Any]:
+    try:
+        raw = json.loads(eye_boot_status_path(session, base_dir).read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def load_pet_eye_config(session: str, base_dir: Path | str | None = None) -> dict[str, Any]:
     """Load persisted per-session eye-tracking settings merged with defaults."""
     cfg = dict(DEFAULT_EYE_CONFIG)
@@ -2639,8 +2662,12 @@ def render_eye_topbar_line(
     mode: str = "focus",
     rec: bool = True,
     engine: str = "sota",
+    boot: dict[str, Any] | None = None,
 ) -> str:
-    """Render a crisp 1-row native ANSI status/hotkey topbar for eye tracking."""
+    """Render a crisp 1-row native ANSI status/hotkey topbar for eye tracking.
+
+    While ``boot["pending"]`` the bar shows a warm-up countdown instead of the mode.
+    """
     w = max(20, int(cols))
     mode_u = str(mode or "focus").strip().upper()
     eng_u = str(engine or "sota").strip().upper()
@@ -2652,6 +2679,36 @@ def render_eye_topbar_line(
     cyan = "\x1b[1;38;2;120;245;255m"
     dim = "\x1b[38;2;180;175;195m"
     white = "\x1b[1;38;2;245;245;255m"
+    amber = "\x1b[1;38;2;255;196;64m"
+
+    if boot and boot.get("pending"):
+        rem = boot.get("remaining")
+        eta = boot.get("eta")
+        if rem is None:
+            msg, clock, frac = "STARTING CAMERA + MODEL", "", 0.0
+        else:
+            rem_i = max(1, int(math.ceil(float(rem))))
+            clock = f"{rem_i // 60}:{rem_i % 60:02d}"
+            total = float(eta or rem_i)
+            frac = _clamp(1.0 - float(rem) / max(1.0, total), 0.0, 0.99)
+            msg = "BOOTING GPU GAZE MODEL"
+        b_right = " Cmd+E STOP "
+        head = f" ◌ EYE WARMING UP  {msg}  "
+        bar_w = max(0, min(24, w - len(head) - len(clock) - len(b_right) - 6))
+        bar = ""
+        if bar_w >= 6:
+            filled = int(round(bar_w * frac))
+            bar = "[" + "█" * filled + "░" * (bar_w - filled) + "] "
+        plain = head + bar + clock
+        if len(plain) + len(b_right) <= w:
+            gap = " " * (w - len(plain) - len(b_right))
+            return (
+                f"\x1b[1;1H{bg}{amber} ◌ EYE WARMING UP{white}  {dim}{msg}  "
+                f"{pink}{bar}{white}{clock}{gap}{pink}Cmd+E {white}STOP \x1b[0m"
+            )
+        compact = f" ◌ EYE WARMING UP {clock} "
+        compact = compact[:w].ljust(w)
+        return f"\x1b[1;1H{bg}{amber}{compact}\x1b[0m"
 
     plain_len = len(left) + len(right)
     if plain_len <= w:
@@ -2717,6 +2774,7 @@ def run_eye_topbar_tui(
                 mode=str(eye_cfg.get("mode") or "focus"),
                 rec=bool(eye_cfg.get("record", True)),
                 engine=eff_eng,
+                boot=read_eye_boot_status(session, base_dir),
             )
             if line != last_line:
                 out.write(line)

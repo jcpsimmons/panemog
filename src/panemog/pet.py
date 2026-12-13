@@ -64,6 +64,7 @@ from panemog.pet_quips import (
     total_quip_count,
 )
 from panemog.pet_eye import (
+    write_eye_boot_status,
     eye_is_calibrated,
     EYE_CALIBRATION_DISCLAIMER,
     EYE_MODES,
@@ -1260,6 +1261,9 @@ def run_pet_daemon(
     last_theme_retry_ts = -10.0
     eye_topbar_pane_id: str | None = None
     last_eye_topbar_ts = -10.0
+    # GPU warm-up gate: eye control stays off until the tracker's CoreML session is live.
+    eye_boot: dict[str, Any] = {"pending": False}
+    eye_boot_written: tuple[Any, ...] | None = None
     eye_spawned_fps: float | None = None
     eye_error_whispered = False
 
@@ -1729,6 +1733,8 @@ def run_pet_daemon(
                             eye_proc = eye_spawner(target_spawn, eye_cfg)
                             eye_spawned_fps = target_fps
                             eye_buf = [""]
+                            if spawn_eye_fn is None:
+                                eye_boot = {"pending": True, "remaining": None, "eta": None}
                         except Exception as exc:
                             log(f"eye tracker spawn failed: {exc!r}")
                             eye_proc = None
@@ -1758,6 +1764,8 @@ def run_pet_daemon(
                         continue
                     if "gaze_x" not in sample:
                         continue
+                    boot = sample.get("boot")
+                    eye_boot = boot if isinstance(boot, dict) else {"pending": False}
                     raw_gx = float(sample.get("gaze_x") or 0.0)
                     raw_gy = float(sample.get("gaze_y") or 0.0)
                     raw_rec = dict(sample)
@@ -1886,8 +1894,9 @@ def run_pet_daemon(
             if eye_mode != "off":
                 payload["eye_mode"] = eye_mode
                 payload["eye_rec"] = bool(eye_recorder is not None)
-                payload["eye_reticle"] = eye_mode == "focus"
-                if eye_mode != "focus":
+                eye_warming = bool(eye_boot.get("pending"))
+                payload["eye_reticle"] = eye_mode == "focus" and not eye_warming
+                if eye_mode != "focus" or eye_warming:
                     gaze_focus_tracker.reset()
                     last_focus_center = None
                     _set_focus_border(None)
@@ -1899,6 +1908,7 @@ def run_pet_daemon(
                         payload["eye_wink"] = str(latest_eye["wink"])
                     if (
                         eye_mode == "focus"
+                        and not eye_warming
                         and front_rect is not None
                         and not payload.get("hide")
                     ):
@@ -1941,12 +1951,10 @@ def run_pet_daemon(
                                 hit_id,
                                 current_focused_id=cur_focused,
                             )
-                            if hit_rect is not None:
-                                target_fx = round(hit_rect[0] + hit_rect[2] * 0.5, 1)
-                                target_fy = round(hit_rect[1] + hit_rect[3] * 0.5, 1)
-                                last_focus_center = (target_fx, target_fy)
-                            elif last_focus_center is not None:
-                                target_fx, target_fy = last_focus_center
+                            # Reticle tracks the live gaze point; focus still uses dwell on panes.
+                            target_fx = round(target_fx, 1)
+                            target_fy = round(target_fy, 1)
+                            last_focus_center = (target_fx, target_fy)
                         payload["x"] = target_fx
                         payload["y"] = target_fy
                         payload["eye_dwell"] = round(dwell, 3)
@@ -1990,6 +1998,22 @@ def run_pet_daemon(
 
             if (cal_stream_path is not None and now <= cal_stream_until) or calibrating_until > now:
                 payload["hide"] = True
+
+            boot_key = (
+                eye_mode != "off" and bool(eye_boot.get("pending")),
+                None if eye_boot.get("remaining") is None else int(math.ceil(float(eye_boot["remaining"]))),
+            )
+            if boot_key != eye_boot_written:
+                eye_boot_written = boot_key
+                write_eye_boot_status(
+                    session,
+                    {
+                        "pending": boot_key[0],
+                        "remaining": boot_key[1],
+                        "eta": eye_boot.get("eta"),
+                        "ts": round(time.time(), 2),
+                    },
+                )
 
             calibrating_now = (cal_stream_path is not None and now <= cal_stream_until) or calibrating_until > now
             _set_eye_theme(

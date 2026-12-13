@@ -370,9 +370,25 @@ class UniGazeEstimator:
         self._std = np.array(_STD_RGB, dtype=np.float32)
         self._prev_rvec: Any = None
         self._prev_tvec: Any = None
+        # Boot state for the "warming up" countdown: the CoreML compile takes ~75 s cold
+        # and ~20 s from the on-disk cache (measured on an M-series Mac).
+        self.gpu_pending = bool(gpu)
+        self.gpu_started = time.monotonic()
+        self.gpu_eta = 0.0
         if gpu:
             cache = gpu_cache or (self.model_path.parent / "coreml-cache" / self.model_path.stem)
+            warm = cache.is_dir() and any(cache.iterdir())
+            self.gpu_eta = 22.0 if warm else 80.0
             threading.Thread(target=self._load_gpu, args=(cache,), daemon=True).start()
+
+    def boot_info(self) -> dict[str, Any]:
+        """Warm-up state: pending until the GPU session is live (or has failed over to CPU)."""
+        if not self.gpu_pending:
+            return {"pending": False, "remaining": 0.0, "eta": round(self.gpu_eta, 1)}
+        elapsed = time.monotonic() - self.gpu_started
+        # Never show 0 while still compiling: stretch the estimate if it runs long.
+        remaining = max(1.0, self.gpu_eta - elapsed)
+        return {"pending": True, "remaining": round(remaining, 1), "eta": round(max(self.gpu_eta, elapsed + 1.0), 1)}
 
     def _load_gpu(self, cache: Path) -> None:
         try:
@@ -385,6 +401,8 @@ class UniGazeEstimator:
             sys.stderr.write("panemog-eye: switched UniGaze to CoreML GPU\n")
         except Exception as exc:  # keep CPU session
             sys.stderr.write(f"panemog-eye: CoreML GPU unavailable ({exc!r}); staying on CPU\n")
+        finally:
+            self.gpu_pending = False
 
     def infer(self, face_bgr) -> tuple[Any, Any]:
         np = self._np
@@ -719,7 +737,9 @@ def _run_capture_loop(args: argparse.Namespace, models_dir: Path) -> int:
             ts = round(time.time(), 4)
 
             if not res.face_landmarks:
-                _emit(_no_face_sample(ts))
+                nf = _no_face_sample(ts)
+                nf["boot"] = estimator.boot_info()
+                _emit(nf)
                 emitted += 1
             else:
                 lms = res.face_landmarks[0]
@@ -841,9 +861,12 @@ def _run_capture_loop(args: argparse.Namespace, models_dir: Path) -> int:
                     if estimator.backend != last_backend:
                         last_backend = estimator.backend
                         sample["backend_changed"] = True
+                    sample["boot"] = estimator.boot_info()
                     _emit(sample)
                 else:
-                    _emit(_no_face_sample(ts))
+                    nf = _no_face_sample(ts)
+                    nf["boot"] = estimator.boot_info()
+                    _emit(nf)
                 emitted += 1
 
             if max_frames > 0 and emitted >= max_frames:

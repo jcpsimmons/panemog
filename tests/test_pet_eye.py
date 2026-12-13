@@ -1170,9 +1170,9 @@ class TestPetEyeCLI(unittest.TestCase):
                     )
                 self.assertEqual(rc, 0)
                 sent = [json.loads(line) for line in fake_overlay.stdin.lines]
-                # Reticle locks 100% to exact pane center (750, 400) with zero raw gaze jitter
-                self.assertEqual(sent[0]["x"], 750.0)
-                self.assertEqual(sent[0]["y"], 400.0)
+                # Reticle tracks the live gaze point in real time (no snap to the pane center)
+                self.assertNotEqual((sent[0]["x"], sent[0]["y"]), (750.0, 400.0))
+                self.assertEqual(sent[0]["x"], 625.0)
                 # Click on iter 1 fitted and persisted a 10-D cal_model
                 persisted = load_pet_eye_config("demo")
                 self.assertIsNotNone(persisted["cal_model"])
@@ -1506,6 +1506,10 @@ class TestPetEyeCLI(unittest.TestCase):
 
         # 3. Topbar line renders hotkey strip cleanly without wrapping
         wide = render_eye_topbar_line(120, mode="focus", rec=True, engine="sota")
+        warming = render_eye_topbar_line(120, boot={"pending": True, "remaining": 14.2, "eta": 22.0})
+        self.assertIn("EYE WARMING UP", warming)
+        self.assertIn("0:15", warming)
+        self.assertNotIn("Cmd+R", warming)
         self.assertIn("EYE FOCUS", wide)
         self.assertIn("Cmd+R", wide)
         self.assertIn("RECALIBRATE", wide)
