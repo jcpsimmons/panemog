@@ -2726,6 +2726,112 @@ def render_eye_topbar_line(
     return f"\x1b[1;1H{bg}{pink}{compact}\x1b[0m"
 
 
+def render_eye_boot_card(cols: int, rows: int, boot: dict[str, Any] | None) -> str:
+    """Render the centered floating warm-up card (native ANSI, same palette as the topbar)."""
+    w = max(30, int(cols))
+    h = max(6, int(rows))
+    bg = "\x1b[48;2;20;10;24m"
+    pink = "\x1b[1;38;2;255;62;181m"
+    cyan = "\x1b[1;38;2;120;245;255m"
+    dim = "\x1b[38;2;180;175;195m"
+    white = "\x1b[1;38;2;245;245;255m"
+    amber = "\x1b[1;38;2;255;196;64m"
+    b = boot or {}
+    rem = b.get("remaining")
+    if rem is None:
+        status, clock, frac = "Starting the camera and the gaze model", "", 0.0
+    else:
+        rem_i = max(1, int(math.ceil(float(rem))))
+        clock = f"{rem_i // 60}:{rem_i % 60:02d}"
+        frac = _clamp(1.0 - float(rem) / max(1.0, float(b.get("eta") or rem_i)), 0.0, 0.99)
+        status = "Loading the gaze model onto the GPU"
+    bar_w = max(8, min(36, w - 14))
+    filled = int(round(bar_w * frac))
+    bar = "█" * filled + "░" * (bar_w - filled)
+    lines: list[tuple[str, str]] = [
+        (amber, "◌ WARMING UP EYE TRACKING"),
+        ("", ""),
+        (white, status),
+        (dim, "Eye control turns on by itself at zero."),
+        ("", ""),
+        (pink, f"[{bar}] {clock}".rstrip()),
+        ("", ""),
+        (cyan, "Esc / q  cancel and turn eye tracking off"),
+    ]
+    top = max(1, (h - len(lines)) // 2 + 1)
+    parts = ["\x1b[?2026h\x1b[H", bg, "\x1b[2J"]
+    for i, (style, text) in enumerate(lines):
+        t = text[: max(1, w - 2)]
+        col = max(1, (w - len(t)) // 2 + 1)
+        parts.append(f"\x1b[{top + i};{col}H{bg}{style}{t}")
+    parts.append("\x1b[0m\x1b[?2026l")
+    return "".join(parts)
+
+
+def run_eye_boot_tui(
+    session: str,
+    *,
+    turn_off_fn: Callable[[str], Any] | None = None,
+    base_dir: Path | str | None = None,
+    stream: Any = None,
+    max_iterations: int | None = None,
+    refresh_seconds: float = 0.25,
+) -> int:
+    """Floating warm-up countdown; exits when the GPU is ready. Esc/q turns eye tracking off."""
+    out = stream if stream is not None else sys.stdout
+    stdin_fd: int | None = None
+    saved: Any = None
+    if stream is None and termios is not None and tty is not None:
+        try:
+            if sys.stdin.isatty():
+                stdin_fd = sys.stdin.fileno()
+                saved = termios.tcgetattr(stdin_fd)
+                tty.setcbreak(stdin_fd)
+        except Exception:
+            stdin_fd = None
+    rc = 0
+    started = time.monotonic()
+    try:
+        out.write("\x1b[?25l")
+        iters = 0
+        last = ""
+        while max_iterations is None or iters < max_iterations:
+            iters += 1
+            cfg = load_pet_eye_config(session, base_dir)
+            if str(cfg.get("mode") or "off") == "off":
+                break
+            boot = read_eye_boot_status(session, base_dir)
+            # The daemon writes pending=True within a second of spawning; give it a moment.
+            if not boot.get("pending") and (time.monotonic() - started) > 3.0:
+                break
+            tsize = shutil.get_terminal_size(fallback=(60, 10))
+            frame = render_eye_boot_card(tsize.columns, tsize.lines, boot)
+            if frame != last:
+                out.write(frame)
+                out.flush()
+                last = frame
+            key = _poll_tui_key(stdin_fd, refresh_seconds) if stdin_fd is not None else None
+            if stdin_fd is None and stream is None:
+                time.sleep(refresh_seconds)
+            if key == "cancel":
+                if turn_off_fn is not None:
+                    turn_off_fn(session)
+                rc = 1
+                break
+    finally:
+        if stdin_fd is not None and saved is not None:
+            try:
+                termios.tcsetattr(stdin_fd, termios.TCSADRAIN, saved)
+            except Exception:
+                pass
+        try:
+            out.write("\x1b[0m\x1b[?25h")
+            out.flush()
+        except Exception:
+            pass
+    return rc
+
+
 def run_eye_topbar_tui(
     session: str,
     *,

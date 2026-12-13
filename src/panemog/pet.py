@@ -64,6 +64,8 @@ from panemog.pet_quips import (
     total_quip_count,
 )
 from panemog.pet_eye import (
+    OneEuroFilter,
+    run_eye_boot_tui,
     write_eye_boot_status,
     eye_is_calibrated,
     EYE_CALIBRATION_DISCLAIMER,
@@ -1248,6 +1250,10 @@ def run_pet_daemon(
         meas_noise=0.025,
         saccade_jump=0.18,
     )
+    # Reticle gets its own light 1-Euro filter on the calibrated point: the stabilizer's
+    # deadband (good for steady pane focus) makes a cursor move in visible steps.
+    reticle_filter_x = OneEuroFilter(min_cutoff=1.0, beta=2.0)
+    reticle_filter_y = OneEuroFilter(min_cutoff=1.0, beta=2.0)
     click_calibrator = OnlineClickCalibrator()
     click_calibrator.seed_anchors(eye_cfg.get("cal_anchors"))
     latest_raw_features: list[float] | None = None
@@ -1264,6 +1270,9 @@ def run_pet_daemon(
     # GPU warm-up gate: eye control stays off until the tracker's CoreML session is live.
     eye_boot: dict[str, Any] = {"pending": False}
     eye_boot_written: tuple[Any, ...] | None = None
+    eye_boot_pane_id: str | None = None
+    last_eye_boot_pane_ts = -10.0
+    eye_boot_prev_focus: list[str | None] = [None]
     eye_spawned_fps: float | None = None
     eye_error_whispered = False
 
@@ -1290,6 +1299,46 @@ def run_pet_daemon(
         else:
             set_session_theme_mode(session, "dark")
             eye_theme_active = False
+
+    def _sync_eye_boot_pane(show: bool) -> None:
+        nonlocal eye_boot_pane_id, last_eye_boot_pane_ts
+        if not show:
+            if eye_boot_pane_id is not None:
+                close_pane(session, eye_boot_pane_id)
+                eye_boot_pane_id = None
+                if eye_boot_prev_focus[0]:
+                    focus_pane_id(session, f"terminal_{eye_boot_prev_focus[0]}")
+                    eye_boot_prev_focus[0] = None
+            return
+        if spawn_eye_fn is not None or eye_boot_pane_id is not None:
+            return
+        if (now - last_eye_boot_pane_ts) < 3.0:
+            return
+        last_eye_boot_pane_ts = now
+        for p in cached_panes:
+            if p.get("is_focused") and not p.get("is_plugin") and not p.get("is_floating"):
+                eye_boot_prev_focus[0] = normalize_pane_id(p.get("id"))
+                break
+        mog_bin = shutil.which("mog")
+        if not mog_bin and sys.argv and os.path.isfile(sys.argv[0]) and os.access(sys.argv[0], os.X_OK):
+            mog_bin = os.path.abspath(sys.argv[0])
+        boot_cmd = [mog_bin] if mog_bin else [sys.executable, "-m", "panemog"]
+        boot_cmd.extend(["pet", "eye", "boot", "-s", session])
+        ok, pane_res = new_pane(
+            session,
+            boot_cmd,
+            name="eye-warmup",
+            floating=True,
+            close_on_exit=True,
+            x="30%",
+            y="35%",
+            width="40%",
+            height=12,
+            pinned=True,
+        )
+        if ok:
+            norm = normalize_pane_id(pane_res)
+            eye_boot_pane_id = f"terminal_{norm}" if norm else (pane_res.strip() or None)
 
     def _sync_eye_topbar(show: bool) -> None:
         nonlocal eye_topbar_pane_id, last_eye_topbar_ts, last_panes_ts
@@ -1806,12 +1855,15 @@ def run_pet_daemon(
                         eye_cfg,
                         features=sample.get("features") if isinstance(sample.get("features"), (list, tuple)) else None,
                     )
+                    reticle_nx, reticle_ny = nx, ny
                     if sample.get("detected"):
                         if isinstance(sample.get("features"), (list, tuple)) and len(sample["features"]) >= 6:
                             latest_raw_features = [float(v) for v in sample["features"]]
                             latest_raw_features_at = now
                             latest_raw_blink = bool(sample.get("blink", False))
                         sample_t = float(sample.get("ts") or time.time())
+                        reticle_nx = reticle_filter_x.filter(float(nx), sample_t)
+                        reticle_ny = reticle_filter_y.filter(float(ny), sample_t)
                         nx, ny = gaze_stabilizer.step(nx, ny, sample_t)
                         gx = max(-1.0, min(1.0, nx * 2.0 - 1.0))
                         gy = max(-1.0, min(1.0, 1.0 - ny * 2.0))
@@ -1820,6 +1872,8 @@ def run_pet_daemon(
                     calibrated["gaze_y"] = gy
                     calibrated["nx"] = nx
                     calibrated["ny"] = ny
+                    calibrated["reticle_nx"] = reticle_nx
+                    calibrated["reticle_ny"] = reticle_ny
                     if sample.get("detected"):
                         latest_eye = calibrated
                     if eye_recorder is not None and eye_mode != "off":
@@ -1951,9 +2005,13 @@ def run_pet_daemon(
                                 hit_id,
                                 current_focused_id=cur_focused,
                             )
-                            # Reticle tracks the live gaze point; focus still uses dwell on panes.
-                            target_fx = round(target_fx, 1)
-                            target_fy = round(target_fy, 1)
+                            # Reticle glides with the lightly filtered gaze point; pane focus
+                            # still hit-tests the stabilized point with dwell.
+                            rfx = wx + float(latest_eye.get("reticle_nx", latest_eye.get("nx", 0.5))) * ww
+                            rfy = wy + float(latest_eye.get("reticle_ny", latest_eye.get("ny", 0.5))) * wh
+                            rfx, rfy = _clamp_to_window(rfx, rfy, (wx, wy, ww, wh))
+                            target_fx = round(rfx, 1)
+                            target_fy = round(rfy, 1)
                             last_focus_center = (target_fx, target_fy)
                         payload["x"] = target_fx
                         payload["y"] = target_fy
@@ -2028,6 +2086,12 @@ def run_pet_daemon(
                 and not payload.get("hide")
                 and not calibrating_now
             )
+            _sync_eye_boot_pane(
+                eye_mode != "off"
+                and bool(eye_boot.get("pending"))
+                and front_rect is not None
+                and not calibrating_now
+            )
 
             has_oneshot = bool(
                 queued_trick is not None
@@ -2071,6 +2135,7 @@ def run_pet_daemon(
         _set_focus_border(None)
         _set_eye_theme(False)
         _sync_eye_topbar(False)
+        _sync_eye_boot_pane(False)
         if eye_recorder is not None:
             try:
                 eye_recorder.finish()
@@ -2299,6 +2364,16 @@ def _handle_pet_eye(
 
     if sub == "topbar":
         return run_eye_topbar_tui(session)
+
+    if sub == "boot":
+
+        def _bail(target: str) -> None:
+            cfg_now = load_pet_eye_config(target)
+            cfg_now["mode"] = "off"
+            save_pet_eye_config(target, cfg_now)
+            queue_pet_action(target, {"action": "eye", "sub": "off"})
+
+        return run_eye_boot_tui(session, turn_off_fn=_bail)
 
     if sub == "calibrate":
         opt = tokens[1].strip().lower() if len(tokens) >= 2 else ""
@@ -2576,7 +2651,7 @@ def _handle_pet_eye(
 
     msg = (
         f"Unknown eye subcommand {sub!r}. "
-        "Valid: status, on, eyes, follow, focus, reticle, off, toggle, cameras, tracks, calibrate, export, setup, engine"
+        "Valid: status, on, eyes, follow, focus, reticle, off, toggle, cameras, tracks, calibrate, export, setup, engine, boot"
     )
     if use_json:
         print(json.dumps({"ok": False, "error": msg}, indent=2))

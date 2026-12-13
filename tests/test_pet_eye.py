@@ -1507,6 +1507,12 @@ class TestPetEyeCLI(unittest.TestCase):
         # 3. Topbar line renders hotkey strip cleanly without wrapping
         wide = render_eye_topbar_line(120, mode="focus", rec=True, engine="sota")
         warming = render_eye_topbar_line(120, boot={"pending": True, "remaining": 14.2, "eta": 22.0})
+        from panemog.pet_eye import render_eye_boot_card
+
+        card = render_eye_boot_card(60, 12, {"pending": True, "remaining": 9.5, "eta": 22.0})
+        self.assertIn("WARMING UP EYE TRACKING", card)
+        self.assertIn("0:10", card)
+        self.assertIn("Esc / q", card)
         self.assertIn("EYE WARMING UP", warming)
         self.assertIn("0:15", warming)
         self.assertNotIn("Cmd+R", warming)
