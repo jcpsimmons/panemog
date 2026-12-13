@@ -719,6 +719,71 @@ def eye_is_calibrated(eye_cfg: dict[str, Any]) -> bool:
     return bool(eye_cfg.get("cal_model") or eye_cfg.get("cal_affine") or eye_cfg.get("cal_anchors"))
 
 
+class GazeCursorFilter:
+    """Fixation/saccade-aware 2-D cursor filter for a gaze reticle.
+
+    Eyes alternate between fixations (tiny tremor/noise) and saccades (fast jumps), so one
+    low-pass filter must trade jitter against lag. Following the I-VT split (Salvucci &
+    Goldberg 2000) and saccade-aware smoothing for gaze pointing (Kumar et al. 2008):
+
+    * Fixation: heavy exponential smoothing (time constant ``fix_tau``), so the reticle sits
+      still on a pane.
+    * Mid-size drift / smooth pursuit: the gain rises with distance, so it glides.
+    * Saccade: a jump beyond ``jump`` (screen fraction) confirmed by ``confirm`` consecutive
+      samples snaps to their mean at once; a lone outlier is ignored.
+    """
+
+    def __init__(
+        self,
+        *,
+        jump: float = 0.07,
+        confirm: int = 2,
+        fix_tau: float = 0.22,
+        move_tau: float = 0.05,
+    ) -> None:
+        self.jump = max(1e-3, float(jump))
+        self.confirm = max(1, int(confirm))
+        self.fix_tau = max(1e-3, float(fix_tau))
+        self.move_tau = max(1e-3, float(move_tau))
+        self.reset()
+
+    def reset(self) -> None:
+        self.x: float | None = None
+        self.y: float | None = None
+        self._t: float | None = None
+        self._pending: list[tuple[float, float]] = []
+
+    def step(self, zx: float, zy: float, t: float) -> tuple[float, float]:
+        if self.x is None or self.y is None or self._t is None:
+            self.x, self.y, self._t = float(zx), float(zy), float(t)
+            return self.x, self.y
+        dt = max(1e-3, min(0.25, float(t) - self._t))
+        self._t = float(t)
+        d = math.hypot(zx - self.x, zy - self.y)
+        if d >= self.jump:
+            self._pending.append((float(zx), float(zy)))
+            if len(self._pending) >= self.confirm:
+                pts = self._pending[-self.confirm :]
+                # Saccade only if the confirming samples agree with each other.
+                cx = sum(p[0] for p in pts) / len(pts)
+                cy = sum(p[1] for p in pts) / len(pts)
+                spread = max(math.hypot(p[0] - cx, p[1] - cy) for p in pts)
+                if spread < self.jump * 0.75:
+                    self.x, self.y = cx, cy
+                    self._pending = []
+                else:
+                    self._pending = self._pending[-1:]
+            return self.x, self.y
+        self._pending = []
+        # Gain ramps from fixation smoothing (small d) to near-direct motion (d ~ jump).
+        r = min(1.0, d / self.jump)
+        tau = self.fix_tau + (self.move_tau - self.fix_tau) * (r * r)
+        a = 1.0 - math.exp(-dt / tau)
+        self.x += (zx - self.x) * a
+        self.y += (zy - self.y) * a
+        return self.x, self.y
+
+
 class OneEuroFilter:
     """Adaptive low-pass filter: steady at fixation, responsive on fast saccades."""
 

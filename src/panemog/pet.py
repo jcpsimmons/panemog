@@ -64,7 +64,7 @@ from panemog.pet_quips import (
     total_quip_count,
 )
 from panemog.pet_eye import (
-    OneEuroFilter,
+    GazeCursorFilter,
     run_eye_boot_tui,
     write_eye_boot_status,
     eye_is_calibrated,
@@ -1254,10 +1254,7 @@ def run_pet_daemon(
     )
     # Reticle gets its own light 1-Euro filter on the calibrated point: the stabilizer's
     # deadband (good for steady pane focus) makes a cursor move in visible steps.
-    # min_cutoff 1.8 Hz keeps a fixation still; beta 6 (screen widths/s) opens it to ~5 Hz
-    # for a slow half-screen glance and fully for saccades.
-    reticle_filter_x = OneEuroFilter(min_cutoff=1.8, beta=6.0)
-    reticle_filter_y = OneEuroFilter(min_cutoff=1.8, beta=6.0)
+    reticle_filter = GazeCursorFilter()
     click_calibrator = OnlineClickCalibrator()
     click_calibrator.seed_anchors(eye_cfg.get("cal_anchors"))
     latest_raw_features: list[float] | None = None
@@ -1875,8 +1872,7 @@ def run_pet_daemon(
                             latest_raw_features_at = now
                             latest_raw_blink = bool(sample.get("blink", False))
                         sample_t = float(sample.get("ts") or time.time())
-                        reticle_nx = reticle_filter_x.filter(float(nx), sample_t)
-                        reticle_ny = reticle_filter_y.filter(float(ny), sample_t)
+                        reticle_nx, reticle_ny = reticle_filter.step(float(nx), float(ny), sample_t)
                         nx, ny = gaze_stabilizer.step(nx, ny, sample_t)
                         gx = max(-1.0, min(1.0, nx * 2.0 - 1.0))
                         gy = max(-1.0, min(1.0, 1.0 - ny * 2.0))

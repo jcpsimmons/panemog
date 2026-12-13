@@ -1764,5 +1764,33 @@ class TestPetEyeCLI(unittest.TestCase):
                 self.assertTrue(all(frame.get("eye_dwell") == 0.0 for frame in sent))
 
 
+
+class TestGazeCursorFilter(unittest.TestCase):
+    def test_fixation_smooth_saccade_fast_outlier_ignored(self) -> None:
+        import random
+
+        from panemog.pet_eye import GazeCursorFilter
+
+        rng = random.Random(1)
+        f = GazeCursorFilter()
+        t = 0.0
+        pts = []
+        for _ in range(60):
+            t += 1 / 30
+            pts.append(f.step(0.3 + rng.gauss(0, 0.015), 0.3 + rng.gauss(0, 0.015), t))
+        tail = [p[0] for p in pts[20:]]
+        mean = sum(tail) / len(tail)
+        sd = (sum((v - mean) ** 2 for v in tail) / len(tail)) ** 0.5
+        self.assertLess(sd, 0.008)  # fixation jitter well under the 0.015 input noise
+        for _ in range(2):
+            t += 1 / 30
+            x, y = f.step(0.7, 0.6, t)
+        self.assertAlmostEqual(x, 0.7, places=2)  # saccade lands within 2 samples
+        g = GazeCursorFilter()
+        g.step(0.3, 0.3, 0.0)
+        self.assertEqual(g.step(0.9, 0.9, 0.033), (0.3, 0.3))  # lone outlier ignored
+        self.assertEqual(g.step(0.3, 0.3, 0.066), (0.3, 0.3))
+
+
 if __name__ == "__main__":
     unittest.main()
