@@ -22,7 +22,7 @@ panemog = "panemog.entry:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-panemog = ["assets/*.png", "assets/sfx/*.wav", "assets/sfx/variants/*.wav", "assets/vibe/*.wav", "assets/*.swift",
+panemog = ["assets/*.png", "assets/sfx/*.wav", "assets/sfx/variants/*.wav", "assets/vibe/*.wav", "assets/*.swift", "assets/*.py",
   "ponysay/assets/*.json", "ponysay/assets/*.md", "ponysay/assets/COPYING",
   "ponysay/assets/CREDITS", "ponysay/assets/LICENSE",
   "ponysay/assets/ponies/*.pony", "ponysay/assets/balloons/*.say"]

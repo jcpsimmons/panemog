@@ -7,14 +7,15 @@ import ast
 import csv
 import io
 import json
+import math
 import os
-import shutil
 import subprocess
-import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from panemog.config import DEFAULT_CONFIG
@@ -37,13 +38,15 @@ from panemog.pet_eye import (
     apply_calibration,
     build_layout_calibration_targets,
     compute_calibration_offset,
-    ensure_eye_tracker_binary,
+    EyeSetupProgress,
+    SOTA_TRACKER_SOURCE_PATH,
+    _download_file,
+    eye_tracker_cmd,
     evaluate_pursuit_path,
     expand_eye_features,
     export_eye_track,
     fit_affine_calibration,
     fit_feature_calibration,
-    list_cameras,
     list_eye_tracks,
     load_eye_track,
     load_pet_eye_config,
@@ -1175,25 +1178,6 @@ class TestPetEyeCLI(unittest.TestCase):
                 self.assertIsNotNone(persisted["cal_model"])
                 self.assertEqual(len(persisted["cal_model"]["wx"]), 11)
 
-    @unittest.skipUnless(sys.platform == "darwin" and bool(shutil.which("swiftc")), "macOS swiftc required")
-    def test_native_swift_binary_self_test_and_cameras(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            bin_path = ensure_eye_tracker_binary(cache_dir=Path(tmp))
-            self.assertIsNotNone(bin_path)
-            assert bin_path is not None
-            res = subprocess.run(
-                [str(bin_path), "--self-test"],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-            self.assertEqual(res.returncode, 0)
-            self.assertTrue(json.loads(res.stdout)["ok"])
-
-            cams = list_cameras(binary_path=bin_path)
-            self.assertIsInstance(cams, list)
-
     def test_calibrate_if_active_skips_when_off_and_runs_when_active(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
@@ -1260,15 +1244,12 @@ class TestPetEyeCLI(unittest.TestCase):
         self.assertEqual(len(sota_model["wx"]), 16)
         self.assertLess(sota_err, 0.02)
 
-        # 3. Runtime readiness + engine resolution (auto, sota, vision)
+        # 3. Runtime readiness + single neural engine resolution
         with tempfile.TemporaryDirectory() as tmp:
             st_empty = sota_runtime_status(cache_dir=tmp)
             self.assertFalse(st_empty["ready"])
-            with mock.patch("panemog.pet_eye.ensure_eye_tracker_binary", return_value=Path("/fake/vision-bin")):
-                cmd_auto_fallback, eng1 = resolve_eye_tracker_cmd({"engine": "auto"}, cache_dir=tmp)
-                self.assertEqual((cmd_auto_fallback, eng1), (["/fake/vision-bin"], "vision"))
-                cmd_sota_missing, eng2 = resolve_eye_tracker_cmd({"engine": "sota"}, cache_dir=tmp)
-                self.assertEqual((cmd_sota_missing, eng2), ([], "sota"))
+            for legacy in ("auto", "sota", "vision", "unigaze"):
+                self.assertEqual(resolve_eye_tracker_cmd({"engine": legacy}, cache_dir=tmp), ([], "unigaze"))
 
             venv_py = sota_venv_dir(tmp) / "bin" / "python"
             venv_py.parent.mkdir(parents=True, exist_ok=True)
@@ -1278,37 +1259,35 @@ class TestPetEyeCLI(unittest.TestCase):
             models.mkdir(parents=True, exist_ok=True)
             with (models / "face_landmarker.task").open("wb") as f:
                 f.truncate(150_000)
-            with (models / "resnet34_gaze.onnx").open("wb") as f:
+            (models / "unigaze_b16.onnx").write_bytes(b"graph")
+            with (models / "unigaze_b16.onnx.data").open("wb") as f:
                 f.truncate(1_200_000)
 
             st_ready = sota_runtime_status(cache_dir=tmp)
             self.assertTrue(st_ready["ready"])
-            cmd_auto, eng_auto = resolve_eye_tracker_cmd({"engine": "auto"}, cache_dir=tmp)
-            self.assertEqual(eng_auto, "sota")
-            self.assertEqual(cmd_auto[0], str(venv_py))
-            with mock.patch("panemog.pet_eye.ensure_eye_tracker_binary", return_value=Path("/fake/vision-bin")):
-                cmd_vis, eng_vis = resolve_eye_tracker_cmd({"engine": "vision"}, cache_dir=tmp)
-                self.assertEqual((cmd_vis, eng_vis), (["/fake/vision-bin"], "vision"))
+            self.assertFalse(sota_runtime_status(cache_dir=tmp, model="unigaze_h14")["ready"])
+            cmd, eng = resolve_eye_tracker_cmd({"engine": "vision"}, cache_dir=tmp)
+            self.assertEqual(eng, "unigaze")
+            self.assertEqual(cmd[0], str(venv_py))
+            self.assertEqual(cmd[-2:], ["--model", "unigaze_b16"])
+            full = eye_tracker_cmd({"fps": 20, "camera": "Studio", "hfov": 100}, cache_dir=tmp)
+            self.assertIn("--hfov", full)
+            self.assertEqual(full[full.index("--camera") + 1], "Studio")
 
     def test_pet_eye_setup_and_engine_cli(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
-                # Pre-seed stale calibration that must clear on setup / engine switch
+                # Pre-seed stale calibration and a legacy engine that must normalize/clear
                 save_pet_eye_config(
                     "demo",
-                    {"mode": "off", "cal_model": {"wx": [0.5] + [0.0] * 10, "wy": [0.5] + [0.0] * 10}},
+                    {"mode": "off", "engine": "vision", "cal_model": {"wx": [0.5] + [0.0] * 10, "wy": [0.5] + [0.0] * 10}},
                 )
+                self.assertEqual(load_pet_eye_config("demo")["engine"], "unigaze")
                 with (
                     mock.patch(
                         "panemog.pet.setup_sota_eye_runtime",
-                        return_value={
-                            "ok": True,
-                            "engine": "sota",
-                            "providers": ["CoreMLExecutionProvider"],
-                            "infer_ms": 2.9,
-                            "models_dir": "/tmp/m",
-                        },
-                    ),
+                        return_value={"ok": True, "engine": "unigaze", "model": "unigaze_b16", "infer_ms": 22.0},
+                    ) as m_setup,
                     mock.patch("panemog.pet.queue_pet_action") as m_queue,
                 ):
                     out = io.StringIO()
@@ -1316,29 +1295,151 @@ class TestPetEyeCLI(unittest.TestCase):
                         rc = pet_main(["eye", "setup", "-s", "demo", "--json"])
                 self.assertEqual(rc, 0)
                 self.assertTrue(json.loads(out.getvalue())["ok"])
+                self.assertIsNone(m_setup.call_args.kwargs["progress"])  # no bar in JSON mode
                 m_queue.assert_called_with("demo", {"action": "eye", "sub": "reload"})
                 self.assertIsNone(load_pet_eye_config("demo")["cal_model"])
 
-                # Switching engine to vision saves config & resets calibration
-                out_eng = io.StringIO()
+                # Switching to an installed model saves config
                 with (
                     mock.patch("panemog.pet.sota_runtime_status", return_value={"ready": True}),
                     mock.patch("panemog.pet.queue_pet_action"),
-                    redirect_stdout(out_eng),
+                    redirect_stdout(io.StringIO()),
                 ):
-                    rc_e = pet_main(["eye", "engine", "vision", "-s", "demo", "--json"])
+                    rc_e = pet_main(["eye", "model", "unigaze_h14", "-s", "demo", "--json"])
                 self.assertEqual(rc_e, 0)
-                self.assertEqual(load_pet_eye_config("demo")["engine"], "vision")
+                self.assertEqual(load_pet_eye_config("demo")["model"], "unigaze_h14")
 
-                # Requiring sota when uninstalled fails cleanly
+                # Unknown / uninstalled models fail cleanly in JSON mode
+                with redirect_stdout(io.StringIO()):
+                    self.assertEqual(pet_main(["eye", "model", "nope", "-s", "demo", "--json"]), 2)
                 with (
                     mock.patch("panemog.pet.sota_runtime_status", return_value={"ready": False}),
                     redirect_stdout(io.StringIO()),
                 ):
-                    rc_bad = pet_main(["eye", "engine", "sota", "-s", "demo", "--json"])
-                self.assertEqual(rc_bad, 2)
+                    self.assertEqual(pet_main(["eye", "model", "unigaze_l16", "-s", "demo", "--json"]), 2)
 
-    @unittest.skipUnless(sota_runtime_status()["ready"], "SOTA eye-tracking runtime not installed")
+    def test_first_enable_requires_setup_and_never_downloads_silently(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
+                save_pet_eye_config("demo", {"mode": "off"})
+                with (
+                    mock.patch("panemog.pet.sota_runtime_status", return_value={"ready": False}),
+                    mock.patch("panemog.pet.setup_sota_eye_runtime") as m_setup,
+                    mock.patch("panemog.pet.queue_pet_action") as m_queue,
+                ):
+                    out = io.StringIO()
+                    with redirect_stdout(out):
+                        rc = pet_main(["eye", "focus", "-s", "demo", "--json"])
+                self.assertEqual(rc, 2)
+                self.assertEqual(json.loads(out.getvalue())["error"], "eye_runtime_missing")
+                m_setup.assert_not_called()
+                m_queue.assert_not_called()
+                self.assertEqual(load_pet_eye_config("demo")["mode"], "off")
+
+                # --yes accepts the download, runs setup, then enables focus mode
+                with (
+                    mock.patch("panemog.pet.sota_runtime_status", return_value={"ready": False}),
+                    mock.patch("panemog.pet.eye_download_plan", return_value={
+                        "ready": False, "label": "UniGaze-B", "total_mb": 350, "disk_mb": 1050,
+                        "license_url": "https://example.invalid/LICENSE",
+                    }),
+                    mock.patch(
+                        "panemog.pet.setup_sota_eye_runtime",
+                        return_value={"ok": True, "model": "unigaze_b16", "infer_ms": 22.0},
+                    ) as m_setup2,
+                    mock.patch("panemog.pet.queue_pet_action"),
+                    mock.patch("panemog.pet.load_pet_enabled", return_value=True),
+                    redirect_stdout(io.StringIO()),
+                    mock.patch("sys.stderr", io.StringIO()),
+                ):
+                    rc2 = pet_main(["eye", "focus", "-s", "demo", "--yes"])
+                self.assertEqual(rc2, 0)
+                m_setup2.assert_called_once()
+                self.assertEqual(load_pet_eye_config("demo")["mode"], "focus")
+
+    def test_resumable_pinned_download_and_progress_bar(self) -> None:
+        import hashlib as _hl
+        import http.server
+        import threading
+
+        payload = os.urandom(3_000_000)
+        digest = _hl.sha256(payload).hexdigest()
+
+        class _H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a: Any) -> None:
+                pass
+
+            def do_GET(self) -> None:
+                rng = self.headers.get("Range")
+                start = int(rng.split("=")[1].split("-")[0]) if rng else 0
+                body = payload[start:]
+                self.send_response(206 if rng else 200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{srv.server_address[1]}/w.bin"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp) / "w.bin"
+                # Simulate an interrupted earlier download: resume must append, not restart
+                (Path(tmp) / "w.bin.part").write_bytes(payload[:1_000_000])
+                seen: list[tuple[int, int]] = []
+                _download_file(url, dest, sha256=digest, progress=lambda d, t: seen.append((d, t)))
+                self.assertEqual(dest.read_bytes(), payload)
+                self.assertFalse((Path(tmp) / "w.bin.part").exists())
+                self.assertGreaterEqual(seen[0][0], 1_000_000)
+                self.assertEqual(seen[-1], (3_000_000, 3_000_000))
+
+                # Hash mismatch never lands a file and discards the partial
+                bad = Path(tmp) / "bad.bin"
+                with self.assertRaises(ValueError):
+                    _download_file(url, bad, sha256="0" * 64)
+                self.assertFalse(bad.exists())
+                self.assertFalse((Path(tmp) / "bad.bin.part").exists())
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        class _TTY(io.StringIO):
+            def isatty(self) -> bool:
+                return True
+
+        buf = _TTY()
+        bar = EyeSetupProgress(buf, total_steps=5)
+        bar.begin("UniGaze-B weights")
+        bar._rate, bar._rate_t = 50e6, time.monotonic()
+        bar.bytes(173_000_000, 346_000_000)
+        bar.done("verified")
+        text = buf.getvalue()
+        self.assertIn("[1/5] UniGaze-B weights", text)
+        self.assertIn(" 50%", text)
+        self.assertIn("173/346 MB", text)
+        self.assertIn("ETA 0:03", text)
+        self.assertIn("✓ verified", text)
+
+    def test_tracker_screen_geometry(self) -> None:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_trk", SOTA_TRACKER_SOURCE_PATH)
+        trk = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(trk)
+        screen = (600.0, 340.0)
+        # Looking straight into the lens lands above the screen's top-centre
+        nx, ny = trk.screen_hit((0.0, 0.0, 600.0), (0.0, 0.0, -1.0), screen, 8.0)
+        self.assertAlmostEqual(nx, 0.5)
+        self.assertLess(ny, 0.0)
+        # Ray toward camera-frame (-150, 178) mm on the screen plane -> user's right half, middle row
+        d = [-150.0, 178.0, -600.0]
+        nrm = math.sqrt(sum(v * v for v in d))
+        nx2, ny2 = trk.screen_hit((0.0, 0.0, 600.0), [v / nrm for v in d], screen, 8.0)
+        self.assertAlmostEqual(nx2, 0.75, places=6)
+        self.assertAlmostEqual(ny2, 0.5, places=6)
+
+    @unittest.skipUnless(sota_runtime_status()["ready"], "UniGaze eye-tracking runtime not installed")
     def test_sota_tracker_self_test_when_installed(self) -> None:
         st = sota_runtime_status()
         res = subprocess.run(
@@ -1346,12 +1447,13 @@ class TestPetEyeCLI(unittest.TestCase):
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=120,
         )
         self.assertEqual(res.returncode, 0)
         payload = json.loads(res.stdout.strip().splitlines()[-1])
         self.assertTrue(payload["ok"])
-        self.assertEqual(payload["engine"], "sota")
+        self.assertEqual(payload["engine"], "unigaze")
+        self.assertEqual(payload["feat_dim"], 768)
 
     def test_smooth_pursuit_path_render_calibration_and_topbar(self) -> None:
         # 1. Pursuit path starts and ends at center and sweeps corners

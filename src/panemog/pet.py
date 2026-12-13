@@ -65,7 +65,6 @@ from panemog.pet_quips import (
 )
 from panemog.pet_eye import (
     EYE_CALIBRATION_DISCLAIMER,
-    EYE_ENGINES,
     EYE_MODES,
     EXPORT_FORMATS,
     EyeTrackRecorder,
@@ -89,6 +88,9 @@ from panemog.pet_eye import (
     save_pet_eye_config,
     setup_sota_eye_runtime,
     sota_runtime_status,
+    EyeSetupProgress,
+    UNIGAZE_MODELS,
+    eye_download_plan,
 )
 from panemog.state import (
     _safe_segment,
@@ -975,6 +977,15 @@ def _spawn_eye_tracker(cmd_or_bin: Path | Sequence[str], eye_cfg: dict[str, Any]
     cam = str(eye_cfg.get("camera") or "").strip()
     if cam:
         cmd.extend(["--camera", cam])
+    for key, flag in (
+        ("hfov", "--hfov"),
+        ("screen_w_mm", "--screen-w-mm"),
+        ("screen_h_mm", "--screen-h-mm"),
+        ("cam_offset_mm", "--cam-offset-mm"),
+    ):
+        val = eye_cfg.get(key)
+        if val:
+            cmd.extend([flag, str(float(val))])
     return subprocess.Popen(
         cmd,
         stdin=subprocess.DEVNULL,
@@ -1707,6 +1718,10 @@ def run_pet_daemon(
                         if cmd_prefix:
                             eye_bin_cache = cmd_prefix
                             log(f"[{session}] resolved eye tracker engine={eff_eng}")
+                        elif not eye_error_whispered:
+                            payload["whisper"] = "EYE: run mog pet eye setup"
+                            payload["whisper_ttl"] = 5.0
+                            eye_error_whispered = True
                     if eye_bin_cache is not None or spawn_eye_fn is not None:
                         try:
                             target_spawn = eye_bin_cache if eye_bin_cache is not None else Path("panemog-eye-tracker")
@@ -2126,82 +2141,67 @@ def _handle_pet_eye(
     sub = (tokens[0] if tokens else "status").strip().lower()
     eye_cfg = load_pet_eye_config(session)
 
-    if sub == "setup":
+    if sub in ("setup", "install"):
         force_setup = any(t.lower() in ("force", "--force") for t in tokens[1:])
-        res = setup_sota_eye_runtime(force=force_setup)
-        if res.get("ok"):
-            eye_cfg["engine"] = "auto"
-            eye_cfg["cal_x"] = 0.0
-            eye_cfg["cal_y"] = 0.0
-            eye_cfg["cal_affine"] = None
-            eye_cfg["cal_model"] = None
-            eye_cfg["cal_anchors"] = []
-            save_pet_eye_config(session, eye_cfg)
-            queue_pet_action(session, {"action": "eye", "sub": "reload"})
+        model_req = next((t.lower() for t in tokens[1:] if t.lower() in UNIGAZE_MODELS), None)
+        model_req = model_req or str(getattr(args, "model", None) or eye_cfg.get("model") or "").lower() or None
+        if not use_json and not _confirm_eye_download(model_req, assume_yes=bool(getattr(args, "yes", False)), force=force_setup):
+            print("Eye gaze setup cancelled; nothing downloaded.")
+            return 1
+        res = _run_eye_setup(eye_cfg, session, model_req, force=force_setup, use_json=use_json)
         if use_json:
             print(json.dumps(res, indent=2))
-        elif res.get("ok"):
-            provs = ", ".join(str(x) for x in (res.get("providers") or []))
-            print(
-                f"SOTA eye tracker ready (infer={res.get('infer_ms', '?')}ms, "
-                f"providers=[{provs}]) -> {res.get('models_dir')}"
-            )
-            print("Calibration reset for SOTA geometry — run `mog pet eye focus` + `Cmd+R` to personalize.")
-        else:
-            print(f"SOTA eye setup failed: {res.get('error', 'unknown')}", file=sys.stderr)
         return 0 if res.get("ok") else 1
 
-    if sub == "engine":
-        req_eng = tokens[1].strip().lower() if len(tokens) >= 2 else ""
-        sota_st = sota_runtime_status()
-        if not req_eng:
-            eff = "sota" if (eye_cfg["engine"] in ("auto", "sota") and sota_st["ready"]) else "vision"
+    if sub in ("engine", "model"):
+        req = (tokens[1].strip().lower() if len(tokens) >= 2 else "") or str(getattr(args, "model", None) or "").lower()
+        st = sota_runtime_status(model=eye_cfg.get("model"))
+        if not req:
+            info = {
+                "ok": True,
+                "session": session,
+                "engine": "unigaze",
+                "model": eye_cfg["model"],
+                "ready": st["ready"],
+                "choices": list(UNIGAZE_MODELS),
+            }
             if use_json:
-                print(
-                    json.dumps(
-                        {
-                            "ok": True,
-                            "session": session,
-                            "engine": eye_cfg["engine"],
-                            "effective_engine": eff,
-                            "sota": sota_st,
-                            "choices": list(EYE_ENGINES),
-                        },
-                        indent=2,
-                    )
-                )
+                print(json.dumps(info, indent=2))
             else:
                 print(
-                    f"Eye engine ({session}): effective={eff} configured={eye_cfg['engine']} "
-                    f"(sota_ready={sota_st['ready']}, choices: {', '.join(EYE_ENGINES)})"
+                    f"Eye engine ({session}): UniGaze model={eye_cfg['model']} installed={st['ready']} "
+                    f"(choices: {', '.join(UNIGAZE_MODELS)})"
                 )
             return 0
-        if req_eng not in EYE_ENGINES:
-            msg = f"Unknown engine {req_eng!r}. Valid: {', '.join(EYE_ENGINES)}"
+        if req in ("auto", "sota", "unigaze", "vision"):
+            req = eye_cfg["model"]
+        if req not in UNIGAZE_MODELS:
+            msg = f"Unknown model {req!r}. Valid: {', '.join(UNIGAZE_MODELS)}"
             if use_json:
                 print(json.dumps({"ok": False, "error": msg}, indent=2))
             else:
                 print(msg, file=sys.stderr)
             return 2
-        if req_eng == "sota" and not sota_st["ready"]:
-            msg = "SOTA runtime not installed yet. Run `mog pet eye setup` first."
+        if not sota_runtime_status(model=req)["ready"]:
             if use_json:
-                print(json.dumps({"ok": False, "error": msg}, indent=2))
-            else:
-                print(msg, file=sys.stderr)
-            return 2
-        eye_cfg["engine"] = req_eng
-        eye_cfg["cal_x"] = 0.0
-        eye_cfg["cal_y"] = 0.0
-        eye_cfg["cal_affine"] = None
-        eye_cfg["cal_model"] = None
-        eye_cfg["cal_anchors"] = []
+                print(json.dumps({"ok": False, "error": f"{req} not installed; run `mog pet eye setup {req}`"}, indent=2))
+                return 2
+            if not _confirm_eye_download(req, assume_yes=bool(getattr(args, "yes", False))):
+                print("Cancelled; model unchanged.")
+                return 1
+            res = _run_eye_setup(eye_cfg, session, req, force=False, use_json=False)
+            if not res.get("ok"):
+                return 1
+            eye_cfg = load_pet_eye_config(session)
+        eye_cfg["model"] = req
+        for key, val in (("cal_x", 0.0), ("cal_y", 0.0), ("cal_affine", None), ("cal_model", None), ("cal_anchors", [])):
+            eye_cfg[key] = val
         save_pet_eye_config(session, eye_cfg)
         queue_pet_action(session, {"action": "eye", "sub": "reload"})
         if use_json:
-            print(json.dumps({"ok": True, "session": session, "engine": req_eng}, indent=2))
+            print(json.dumps({"ok": True, "session": session, "model": req}, indent=2))
         else:
-            print(f"CyberPet eye engine ({session}) -> {req_eng} (calibration reset; use Cmd+R to calibrate)")
+            print(f"CyberPet eye model ({session}) -> {req} (calibration reset; Cmd+R to calibrate)")
         return 0
 
     if sub == "cameras":
@@ -2209,7 +2209,7 @@ def _handle_pet_eye(
         if use_json:
             print(json.dumps({"ok": True, "cameras": cams}, indent=2))
         elif not cams:
-            print("No cameras found (or swiftc unavailable).")
+            print("No cameras found (or eye runtime not installed: run `mog pet eye setup`).")
         else:
             print(f"Cameras ({len(cams)}):")
             for cam in cams:
@@ -2434,14 +2434,14 @@ def _handle_pet_eye(
 
     if sub == "status":
         tracks = list_eye_tracks(session=session, limit=1)
-        sota_st = sota_runtime_status()
-        eff_engine = "sota" if (eye_cfg["engine"] in ("auto", "sota") and sota_st["ready"]) else "vision"
+        sota_st = sota_runtime_status(model=eye_cfg.get("model"))
+        eff_engine = f"unigaze:{eye_cfg['model']}" if sota_st["ready"] else "not-installed"
         payload = {
             "ok": True,
             "session": session,
             "eye": eye_cfg,
             "effective_engine": eff_engine,
-            "sota": sota_st,
+            "runtime": sota_st,
             "latest_track": tracks[0] if tracks else None,
             "modes": list(EYE_MODES),
         }
@@ -2450,7 +2450,7 @@ def _handle_pet_eye(
         else:
             print(
                 f"Eye tracking [experimental] ({session}): mode={eye_cfg['mode']} "
-                f"engine={eff_engine} ({eye_cfg['engine']}) "
+                f"engine={eff_engine} "
                 f"record={eye_cfg['record']} fps={eye_cfg['fps']} "
                 f"camera={eye_cfg['camera'] or 'auto'}"
             )
@@ -2472,6 +2472,24 @@ def _handle_pet_eye(
             new_mode = "focus"
         else:
             new_mode = "eyes"
+
+        if new_mode != "off" and not sota_runtime_status(model=eye_cfg.get("model"))["ready"]:
+            interactive = (not use_json) and sys.stdin.isatty() and sys.stdout.isatty()
+            if not interactive and not getattr(args, "yes", False):
+                msg = "Eye gaze needs a one-time model download. Run `mog pet eye setup` in a terminal first."
+                if use_json:
+                    print(json.dumps({"ok": False, "session": session, "error": "eye_runtime_missing", "message": msg}, indent=2))
+                else:
+                    print(msg, file=sys.stderr)
+                return 2
+            if not _confirm_eye_download(eye_cfg.get("model"), assume_yes=bool(getattr(args, "yes", False))):
+                print("Eye gaze left off; nothing downloaded.")
+                return 1
+            res = _run_eye_setup(eye_cfg, session, eye_cfg.get("model"), force=False, use_json=use_json)
+            if not res.get("ok"):
+                return 1
+            eye_cfg = load_pet_eye_config(session)
+            print("Next: press Cmd+R once eye gaze is up for the ~30 s calibration.")
 
         eye_cfg["mode"] = new_mode
         if new_mode != "off":
@@ -2516,6 +2534,54 @@ def _handle_pet_eye(
     else:
         print(msg, file=sys.stderr)
     return 2
+
+
+def _confirm_eye_download(model: str | None, *, assume_yes: bool = False, force: bool = False) -> bool:
+    """Show the one-time download/licence notice and ask for consent (True if accepted)."""
+    plan = eye_download_plan(model=model)
+    if plan["ready"] and not force:
+        return True
+    print("")
+    print(f"Eye gaze uses {plan['label']}, a neural gaze model that runs locally on this Mac.")
+    print(f"  One-time download: ~{plan['total_mb']:,} MB  (disk after setup: ~{plan['disk_mb']:,} MB,")
+    print("  plus ~1.5 GB GPU cache built on first run)")
+    print("  Sources: Hugging Face (UniGaze/UniGaze-models), Google (MediaPipe), PyPI. All files SHA-256 pinned.")
+    print("  Licence: UniGaze weights are MG-NC-RAI-2.0, non-commercial use only:")
+    print(f"           {plan['license_url']}")
+    print("  Video never leaves this machine.")
+    if assume_yes:
+        return True
+    if not sys.stdin.isatty():
+        return False
+    try:
+        ans = input("Download and set up now? [Y/n] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        print("")
+        return False
+    return ans in ("", "y", "yes")
+
+
+def _run_eye_setup(
+    eye_cfg: dict[str, Any], session: str, model: str | None, *, force: bool, use_json: bool
+) -> dict[str, Any]:
+    progress = None if use_json else EyeSetupProgress(sys.stderr)
+    try:
+        res = setup_sota_eye_runtime(force=force, model=model, progress=progress)
+    except KeyboardInterrupt:
+        sys.stderr.write("\nInterrupted; the partial download resumes next time.\n")
+        return {"ok": False, "error": "interrupted"}
+    if res.get("ok"):
+        eye_cfg["engine"] = "unigaze"
+        eye_cfg["model"] = res.get("model") or eye_cfg.get("model")
+        for key, val in (("cal_x", 0.0), ("cal_y", 0.0), ("cal_affine", None), ("cal_model", None), ("cal_anchors", [])):
+            eye_cfg[key] = val
+        save_pet_eye_config(session, eye_cfg)
+        queue_pet_action(session, {"action": "eye", "sub": "reload"})
+        if not use_json:
+            print(f"Eye gaze ready: {res.get('model')} ({res.get('infer_ms', '?')} ms/frame on CPU; GPU kicks in after warm-up).")
+    elif not use_json:
+        print(f"Eye gaze setup failed: {res.get('error', 'unknown')}", file=sys.stderr)
+    return res
 
 
 def cmd_pet(args: argparse.Namespace) -> int:
@@ -3026,6 +3092,8 @@ def configure_pet_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentPa
     parser.add_argument("--static", action="store_true", help="Use static multi-point X calibration instead of smooth pursuit")
     parser.add_argument("--no-tui", action="store_true", help="Queue calibration without opening a Zellij calibration pane")
     parser.add_argument("--if-active", action="store_true", help="Only run eye calibration when eye tracking is active")
+    parser.add_argument("--model", default=None, help="Eye gaze model: unigaze_b16 (default), unigaze_l16, unigaze_h14")
+    parser.add_argument("-y", "--yes", action="store_true", help="Accept the one-time eye model download without prompting")
     return parser
 
 

@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -31,15 +32,40 @@ except ImportError:  # pragma: no cover - non-POSIX fallback
 
 from panemog.state import _safe_segment, log, state_dir
 
-EYE_TRACKER_SOURCE_PATH = Path(__file__).resolve().parent / "assets" / "pet_eye_tracker.swift"
 SOTA_TRACKER_SOURCE_PATH = Path(__file__).resolve().parent / "assets" / "pet_eye_sota.py"
+UNIGAZE_ONNX_BUILDER_PATH = Path(__file__).resolve().parent / "assets" / "unigaze_onnx.py"
+# Pinned MediaPipe face landmarker (version 1; "latest" currently serves the same bytes).
 SOTA_FACE_LANDMARKER_URL = (
-    "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task"
+    "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
 )
-SOTA_GAZE_ONNX_URL = (
-    "https://github.com/yakhyo/gaze-estimation/releases/download/weights/resnet34_gaze.onnx"
-)
-EYE_ENGINES: tuple[str, ...] = ("auto", "sota", "vision")
+SOTA_FACE_LANDMARKER_SHA256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+SOTA_FACE_LANDMARKER_SIZE = 3_758_596
+# UniGaze checkpoints (MG-NC-RAI-2.0, non-commercial) pinned to a Hugging Face commit.
+UNIGAZE_HF_REVISION = "d3f8335cd4b7d249adbc32389986ce49b52f6f72"
+UNIGAZE_LICENSE_URL = "https://huggingface.co/UniGaze/UniGaze-models/blob/main/LICENSE.txt"
+UNIGAZE_MODELS: dict[str, dict[str, Any]] = {
+    "unigaze_b16": {
+        "file": "unigaze_b16_joint.safetensors",
+        "sha256": "2580d707b1395840ecabe7906e2cb35705f38c4ddb0be9c3c38ebb2d5546ffb8",
+        "size": 346_000_000,
+        "label": "UniGaze-B (default)",
+    },
+    "unigaze_l16": {
+        "file": "unigaze_l16_joint.safetensors",
+        "sha256": "bec5e71a47960f4aa3d901682671b75d500e38d80f5f84ebf3e093bffb60e3c3",
+        "size": 1_217_000_000,
+        "label": "UniGaze-L",
+    },
+    "unigaze_h14": {
+        "file": "unigaze_h14_joint.safetensors",
+        "sha256": "a336e7234738e9a9517fc6af7a9bc69cee16958388ad648d48c0f6b0df42ac8f",
+        "size": 2_528_000_000,
+        "label": "UniGaze-H (most accurate, ~7x compute)",
+    },
+}
+DEFAULT_UNIGAZE_MODEL = "unigaze_b16"
+# Legacy "auto"/"sota"/"vision" values are accepted and mapped to the single neural engine.
+EYE_ENGINES: tuple[str, ...] = ("unigaze",)
 EYE_MODES: tuple[str, ...] = ("off", "eyes", "follow", "focus")
 EXPORT_FORMATS: tuple[str, ...] = ("json", "csv", "svg", "blender", "ae", "all")
 EYE_CALIBRATION_DISCLAIMER = (
@@ -48,7 +74,8 @@ EYE_CALIBRATION_DISCLAIMER = (
 
 DEFAULT_EYE_CONFIG: dict[str, Any] = {
     "mode": "off",
-    "engine": "auto",
+    "engine": "unigaze",
+    "model": DEFAULT_UNIGAZE_MODEL,
     "record": True,
     "camera": "",
     "fps": 24.0,
@@ -90,34 +117,41 @@ def _eye_cache_base(cache_dir: Path | str | None = None) -> Path:
     return Path(os.environ.get("XDG_CACHE_HOME") or (Path.home() / ".cache")) / "panemog"
 
 
-def eye_tracker_binary_path(cache_dir: Path | str | None = None) -> Path:
-    """Return the cached path of the compiled native Swift eye tracker."""
-    return _eye_cache_base(cache_dir) / "bin" / "panemog-eye-tracker"
-
-
 def sota_venv_dir(cache_dir: Path | str | None = None) -> Path:
-    """Return the isolated uv virtualenv path for the SOTA neural eye tracker."""
+    """Return the isolated uv virtualenv path for the neural eye tracker."""
     return _eye_cache_base(cache_dir) / "eye-venv"
 
 
 def sota_models_dir(cache_dir: Path | str | None = None) -> Path:
-    """Return the cached models directory for SOTA MediaPipe/ONNX weights."""
+    """Return the cached models directory for MediaPipe + UniGaze weights."""
     return _eye_cache_base(cache_dir) / "eye-models"
 
 
-def sota_runtime_status(cache_dir: Path | str | None = None) -> dict[str, Any]:
-    """Check whether the SOTA neural eye-tracker venv, script, and model weights exist."""
+def _model_name(model: str | None) -> str:
+    name = str(model or DEFAULT_UNIGAZE_MODEL).strip().lower()
+    return name if name in UNIGAZE_MODELS else DEFAULT_UNIGAZE_MODEL
+
+
+def sota_runtime_status(cache_dir: Path | str | None = None, model: str | None = None) -> dict[str, Any]:
+    """Check whether the eye-tracker venv, script, and model weights exist."""
+    name = _model_name(model)
     venv_dir = sota_venv_dir(cache_dir)
     venv_py = venv_dir / "bin" / "python"
     models_dir = sota_models_dir(cache_dir)
     landmarker_path = models_dir / "face_landmarker.task"
-    gaze_onnx_path = models_dir / "resnet34_gaze.onnx"
+    gaze_onnx_path = models_dir / f"{name}.onnx"
+    gaze_data_path = models_dir / f"{name}.onnx.data"
     venv_ok = venv_py.is_file() and os.access(venv_py, os.X_OK)
     script_ok = SOTA_TRACKER_SOURCE_PATH.is_file()
     landmarker_ok = landmarker_path.is_file() and landmarker_path.stat().st_size > 100_000
-    gaze_onnx_ok = gaze_onnx_path.is_file() and gaze_onnx_path.stat().st_size > 1_000_000
+    gaze_onnx_ok = (
+        gaze_onnx_path.is_file()
+        and gaze_data_path.is_file()
+        and gaze_data_path.stat().st_size > 1_000_000
+    )
     return {
         "ready": bool(venv_ok and script_ok and landmarker_ok and gaze_onnx_ok),
+        "model": name,
         "venv_python": str(venv_py),
         "venv_ok": venv_ok,
         "script_path": str(SOTA_TRACKER_SOURCE_PATH),
@@ -125,6 +159,25 @@ def sota_runtime_status(cache_dir: Path | str | None = None) -> dict[str, Any]:
         "models_dir": str(models_dir),
         "landmarker_ok": landmarker_ok,
         "gaze_onnx_ok": gaze_onnx_ok,
+    }
+
+
+def eye_download_plan(cache_dir: Path | str | None = None, model: str | None = None) -> dict[str, Any]:
+    """Describe what a first-time setup still needs to fetch (for the consent prompt)."""
+    name = _model_name(model)
+    st = sota_runtime_status(cache_dir, name)
+    spec = UNIGAZE_MODELS[name]
+    weights_mb = 0 if st["gaze_onnx_ok"] else round(spec["size"] / 1e6)
+    runtime_mb = 0 if st["venv_ok"] else 250
+    return {
+        "model": name,
+        "label": spec["label"],
+        "weights_mb": weights_mb,
+        "runtime_mb": runtime_mb,
+        "total_mb": weights_mb + runtime_mb + (0 if st["landmarker_ok"] else 4),
+        "disk_mb": (round(spec["size"] / 1e6) if weights_mb else 0) + (700 if runtime_mb else 0),
+        "license_url": UNIGAZE_LICENSE_URL,
+        "ready": st["ready"],
     }
 
 
@@ -138,252 +191,377 @@ def _find_uv() -> str | None:
     return None
 
 
-def _download_file(url: str, dest: Path, timeout: float = 180.0) -> None:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=dest.parent, prefix=".tmp-dl-")
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "panemog/1.0"})
-        with urllib.request.urlopen(req, timeout=timeout) as resp, os.fdopen(fd, "wb") as out:
-            while True:
-                chunk = resp.read(262144)
-                if not chunk:
-                    break
-                out.write(chunk)
-        os.replace(tmp_path, dest)
-    except Exception:
+def _fmt_eta(seconds: float) -> str:
+    if seconds != seconds or seconds < 0 or seconds > 359_999:
+        return "--:--"
+    s = int(round(seconds))
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+class EyeSetupProgress:
+    """Single-line terminal progress bar with transfer rate and ETA (plain log lines off-TTY)."""
+
+    def __init__(self, stream: Any = None, *, total_steps: int = 5, width: int = 28) -> None:
+        self.stream = stream if stream is not None else sys.stderr
+        self.tty = bool(getattr(self.stream, "isatty", lambda: False)())
+        self.total_steps = total_steps
+        self.width = width
+        self.step = 0
+        self.label = ""
+        self._t0 = time.monotonic()
+        self._last_draw = 0.0
+        self._last_pct_logged = -1
+        self._rate = 0.0
+        self._rate_t = 0.0
+        self._rate_b = 0
+
+    def begin(self, label: str) -> None:
+        self.step += 1
+        self.label = label
+        self._t0 = time.monotonic()
+        self._rate = 0.0
+        self._rate_t = self._t0
+        self._rate_b = 0
+        self._last_pct_logged = -1
+        self._write(f"[{self.step}/{self.total_steps}] {label}", final=not self.tty)
+
+    def bytes(self, done: int, total: int) -> None:
+        now = time.monotonic()
+        if now - self._rate_t >= 0.5:
+            inst = (done - self._rate_b) / max(1e-3, now - self._rate_t)
+            self._rate = inst if self._rate <= 0 else 0.7 * self._rate + 0.3 * inst
+            self._rate_t, self._rate_b = now, done
+        if now - self._last_draw < 0.1 and done < total:
+            return
+        self._last_draw = now
+        frac = (done / total) if total > 0 else 0.0
+        pct = int(frac * 100)
+        eta = _fmt_eta((total - done) / self._rate) if self._rate > 0 else "--:--"
+        rate = f"{self._rate / 1e6:5.1f} MB/s" if self._rate > 0 else "  ... MB/s"
+        if self.tty:
+            filled = int(frac * self.width)
+            bar = "█" * filled + "░" * (self.width - filled)
+            self._write(
+                f"[{self.step}/{self.total_steps}] {self.label}  {bar} {pct:3d}%  "
+                f"{done / 1e6:,.0f}/{total / 1e6:,.0f} MB  {rate}  ETA {eta}"
+            )
+        elif pct // 10 > self._last_pct_logged // 10 or done >= total:
+            self._last_pct_logged = pct
+            self._write(f"  {pct}% {done / 1e6:,.0f}/{total / 1e6:,.0f} MB {rate.strip()} ETA {eta}", final=True)
+
+    def spin(self, detail: str = "") -> None:
+        if not self.tty:
+            return
+        now = time.monotonic()
+        if now - self._last_draw < 0.12:
+            return
+        self._last_draw = now
+        frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+        ch = frames[int((now - self._t0) * 10) % len(frames)]
+        extra = f"  {detail}" if detail else ""
+        self._write(f"[{self.step}/{self.total_steps}] {self.label}  {ch} {_fmt_eta(now - self._t0)} elapsed{extra}")
+
+    def done(self, note: str = "ok") -> None:
+        took = _fmt_eta(time.monotonic() - self._t0)
+        self._write(f"[{self.step}/{self.total_steps}] {self.label}  ✓ {note} ({took})", final=True)
+
+    def _write(self, text: str, *, final: bool = False) -> None:
         try:
-            os.unlink(tmp_path)
-        except OSError:
+            if self.tty:
+                cols = shutil.get_terminal_size((100, 20)).columns
+                self.stream.write("\r\x1b[2K" + text[: max(20, cols - 1)] + ("\n" if final else ""))
+            else:
+                self.stream.write(text + "\n")
+            self.stream.flush()
+        except Exception:
             pass
-        raise
+
+
+def _sha256_file(path: Path, chunk: int = 4 << 20) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            buf = fh.read(chunk)
+            if not buf:
+                break
+            h.update(buf)
+    return h.hexdigest()
+
+
+def _download_file(
+    url: str,
+    dest: Path,
+    *,
+    sha256: str | None = None,
+    expected_size: int = 0,
+    progress: Callable[[int, int], None] | None = None,
+    timeout: float = 60.0,
+    retries: int = 4,
+) -> None:
+    """Resumable download to ``dest`` via ``dest.part`` with optional SHA-256 pin.
+
+    A partial file survives interruptions and is resumed with an HTTP Range request.
+    The final file is only moved into place once its hash matches.
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    part = dest.with_name(dest.name + ".part")
+    attempt = 0
+    while True:
+        have = part.stat().st_size if part.is_file() else 0
+        headers = {"User-Agent": "panemog/1.0"}
+        if have:
+            headers["Range"] = f"bytes={have}-"
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                status = getattr(resp, "status", 200)
+                if have and status != 206:
+                    have = 0  # server ignored Range: restart
+                length = int(resp.headers.get("Content-Length") or 0)
+                total = (have + length) if length else (expected_size or 0)
+                with part.open("ab" if have else "wb") as out:
+                    done = have
+                    while True:
+                        buf = resp.read(1 << 20)
+                        if not buf:
+                            break
+                        out.write(buf)
+                        done += len(buf)
+                        if progress is not None:
+                            progress(done, max(total, done))
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 416 and have:  # already complete
+                break
+            attempt += 1
+            if attempt > retries or exc.code in (401, 403, 404):
+                raise
+            time.sleep(min(8.0, 1.5 * attempt))
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError):
+            attempt += 1
+            if attempt > retries:
+                raise
+            time.sleep(min(8.0, 1.5 * attempt))
+    if sha256:
+        got = _sha256_file(part)
+        if got != sha256:
+            try:
+                part.unlink()
+            except OSError:
+                pass
+            raise ValueError(f"checksum mismatch for {dest.name}: got {got[:12]}…, want {sha256[:12]}…")
+    os.replace(part, dest)
+
+
+def _run_with_spinner(
+    cmd: list[str], progress: EyeSetupProgress | None, *, timeout: float
+) -> subprocess.CompletedProcess[str]:
+    proc = subprocess.Popen(
+        cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+    t0 = time.monotonic()
+    while True:
+        try:
+            out, err = proc.communicate(timeout=0.12)
+            return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+        except subprocess.TimeoutExpired:
+            if time.monotonic() - t0 > timeout:
+                proc.kill()
+                out, err = proc.communicate()
+                return subprocess.CompletedProcess(cmd, 124, out, (err or "") + "\ntimeout")
+            if progress is not None:
+                progress.spin()
 
 
 def setup_sota_eye_runtime(
     cache_dir: Path | str | None = None,
     *,
     force: bool = False,
+    model: str | None = None,
+    progress: EyeSetupProgress | None = None,
 ) -> dict[str, Any]:
-    """Provision the Python 3.12 SOTA eye-tracking runtime, download weights, and self-test."""
+    """Provision the eye-tracking runtime: venv, MediaPipe, UniGaze weights -> ONNX, self-test.
+
+    Every download is pinned by SHA-256 and resumable. The UniGaze checkpoint comes from the
+    official Hugging Face repo and is converted to ONNX locally (never redistributed).
+    """
+    name = _model_name(model)
+    spec = UNIGAZE_MODELS[name]
     uv_bin = _find_uv()
     if not uv_bin:
         return {"ok": False, "error": "uv_not_found"}
-    if not SOTA_TRACKER_SOURCE_PATH.is_file():
-        return {"ok": False, "error": f"missing_script:{SOTA_TRACKER_SOURCE_PATH}"}
+    for src in (SOTA_TRACKER_SOURCE_PATH, UNIGAZE_ONNX_BUILDER_PATH):
+        if not src.is_file():
+            return {"ok": False, "error": f"missing_script:{src}"}
 
     venv_dir = sota_venv_dir(cache_dir)
     venv_py = venv_dir / "bin" / "python"
     models_dir = sota_models_dir(cache_dir)
     landmarker_path = models_dir / "face_landmarker.task"
-    gaze_onnx_path = models_dir / "resnet34_gaze.onnx"
+    weights_path = models_dir / spec["file"]
+    onnx_path = models_dir / f"{name}.onnx"
+    status = sota_runtime_status(cache_dir, name)
 
-    if force or not (venv_py.is_file() and os.access(venv_py, os.X_OK)):
+    # 1. Python runtime
+    if progress:
+        progress.begin("Python runtime (MediaPipe, ONNX Runtime, OpenCV)")
+    if force or not status["venv_ok"]:
         venv_args = [uv_bin, "venv", "--python", "3.12", str(venv_dir)]
         if force:
             venv_args.insert(2, "--clear")
-        res = subprocess.run(venv_args, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        res = _run_with_spinner(venv_args, progress, timeout=180)
         if res.returncode != 0:
             return {"ok": False, "error": f"uv_venv_failed:{(res.stderr or res.stdout).strip()[:300]}"}
-
-    imp_check_code = (
-        "import mediapipe, onnxruntime, cv2, numpy, AVFoundation"
-        if sys.platform == "darwin"
-        else "import mediapipe, onnxruntime, cv2, numpy"
+    imp_check_code = "import mediapipe, onnxruntime, onnx, cv2, numpy" + (
+        ", AVFoundation" if sys.platform == "darwin" else ""
     )
     check_imp = subprocess.run(
-        [str(venv_py), "-c", imp_check_code],
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=30,
+        [str(venv_py), "-c", imp_check_code], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60
     )
     if force or check_imp.returncode != 0:
-        pkgs = [
-            "mediapipe",
-            "onnxruntime",
-            "opencv-python-headless",
-            "numpy",
-        ]
+        pkgs = ["mediapipe", "onnxruntime", "onnx", "opencv-python-headless", "numpy"]
         if sys.platform == "darwin":
             pkgs.append("pyobjc-framework-AVFoundation")
-        res = subprocess.run(
-            [
-                uv_bin,
-                "pip",
-                "install",
-                "--python",
-                str(venv_py),
-                *pkgs,
-            ],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=300,
-        )
+        res = _run_with_spinner([uv_bin, "pip", "install", "--python", str(venv_py), *pkgs], progress, timeout=900)
         if res.returncode != 0:
             return {"ok": False, "error": f"uv_pip_failed:{(res.stderr or res.stdout).strip()[:300]}"}
+    if progress:
+        progress.done()
 
-    if force or not (landmarker_path.is_file() and landmarker_path.stat().st_size > 100_000):
-        _download_file(SOTA_FACE_LANDMARKER_URL, landmarker_path)
-    if force or not (gaze_onnx_path.is_file() and gaze_onnx_path.stat().st_size > 1_000_000):
-        _download_file(SOTA_GAZE_ONNX_URL, gaze_onnx_path)
+    # 2. Face landmarker
+    if progress:
+        progress.begin("Face landmarker (MediaPipe, 4 MB)")
+    if force or not status["landmarker_ok"] or _sha256_file(landmarker_path) != SOTA_FACE_LANDMARKER_SHA256:
+        try:
+            _download_file(
+                SOTA_FACE_LANDMARKER_URL,
+                landmarker_path,
+                sha256=SOTA_FACE_LANDMARKER_SHA256,
+                expected_size=SOTA_FACE_LANDMARKER_SIZE,
+                progress=progress.bytes if progress else None,
+            )
+        except Exception as exc:
+            return {"ok": False, "error": f"download_failed:face_landmarker:{exc}"}
+    if progress:
+        progress.done()
 
-    test_res = subprocess.run(
-        [
-            str(venv_py),
-            str(SOTA_TRACKER_SOURCE_PATH),
-            "--self-test",
-            "--models-dir",
-            str(models_dir),
-        ],
-        stdin=subprocess.DEVNULL,
-        capture_output=True,
-        text=True,
-        timeout=90,
+    # 3. UniGaze weights from Hugging Face
+    need_model = force or not status["gaze_onnx_ok"]
+    if progress:
+        progress.begin(f"{spec['label']} weights (Hugging Face)")
+    if need_model and not (weights_path.is_file() and _sha256_file(weights_path) == spec["sha256"]):
+        url = f"https://huggingface.co/UniGaze/UniGaze-models/resolve/{UNIGAZE_HF_REVISION}/{spec['file']}"
+        try:
+            _download_file(
+                url,
+                weights_path,
+                sha256=spec["sha256"],
+                expected_size=int(spec["size"]),
+                progress=progress.bytes if progress else None,
+            )
+        except Exception as exc:
+            return {"ok": False, "error": f"download_failed:{spec['file']}:{exc}"}
+    if progress:
+        progress.done("verified" if need_model else "cached")
+
+    # 4. Local ONNX build
+    if progress:
+        progress.begin("Building ONNX graph locally")
+    if need_model:
+        res = _run_with_spinner(
+            [str(venv_py), str(UNIGAZE_ONNX_BUILDER_PATH), str(weights_path), str(onnx_path)], progress, timeout=900
+        )
+        if res.returncode != 0:
+            return {"ok": False, "error": f"onnx_build_failed:{(res.stderr or res.stdout).strip()[-300:]}"}
+        try:
+            weights_path.unlink()  # ONNX sidecar holds the same tensors; re-downloadable on demand
+        except OSError:
+            pass
+    if progress:
+        progress.done()
+
+    # 5. Self-test
+    if progress:
+        progress.begin("Self-test")
+    test_res = _run_with_spinner(
+        [str(venv_py), str(SOTA_TRACKER_SOURCE_PATH), "--self-test", "--models-dir", str(models_dir), "--model", name],
+        progress,
+        timeout=180,
     )
     if test_res.returncode != 0:
-        err = (test_res.stderr or test_res.stdout or "").strip()[:300]
+        err = (test_res.stderr or test_res.stdout or "").strip()[-300:]
         return {"ok": False, "error": f"self_test_failed:{err}"}
     try:
         parsed = json.loads((test_res.stdout or "").strip().splitlines()[-1])
     except Exception:
         parsed = {"ok": True}
+    if progress:
+        progress.done(f"{parsed.get('infer_ms', '?')} ms/frame on CPU")
+    # Drop artifacts from the retired L2CS / Apple Vision engines.
+    for stale in (models_dir / "resnet34_gaze.onnx", _eye_cache_base(cache_dir) / "bin" / "panemog-eye-tracker"):
+        try:
+            stale.unlink()
+        except OSError:
+            pass
     parsed["venv_python"] = str(venv_py)
     parsed["models_dir"] = str(models_dir)
+    parsed["model"] = name
     return parsed
+
+
+def eye_tracker_cmd(eye_cfg: dict[str, Any], cache_dir: Path | str | None = None) -> list[str]:
+    """Full argv for the neural tracker honouring fps/camera/model config, or [] if not installed."""
+    prefix, _eng = resolve_eye_tracker_cmd(eye_cfg, cache_dir)
+    if not prefix:
+        return []
+    cmd = list(prefix) + ["--fps", str(float(eye_cfg.get("fps") or 24.0))]
+    cam = str(eye_cfg.get("camera") or "").strip()
+    if cam:
+        cmd.extend(["--camera", cam])
+    for key, flag in (("hfov", "--hfov"), ("screen_w_mm", "--screen-w-mm"), ("screen_h_mm", "--screen-h-mm"), ("cam_offset_mm", "--cam-offset-mm")):
+        val = eye_cfg.get(key)
+        if val:
+            cmd.extend([flag, str(float(val))])
+    return cmd
 
 
 def resolve_eye_tracker_cmd(
     eye_cfg: dict[str, Any],
     cache_dir: Path | str | None = None,
-    *,
-    binary_path: Path | str | None = None,
+    **_legacy: Any,
 ) -> tuple[list[str], str]:
-    """Resolve the argv prefix and effective engine (``sota`` or ``vision``)."""
-    requested = str(eye_cfg.get("engine") or "auto").strip().lower()
-    if requested not in EYE_ENGINES:
-        requested = "auto"
-
-    if binary_path is None and requested in ("auto", "sota"):
-        status = sota_runtime_status(cache_dir)
-        if status["ready"]:
-            return (
-                [
-                    status["venv_python"],
-                    status["script_path"],
-                    "--models-dir",
-                    status["models_dir"],
-                ],
-                "sota",
-            )
-        if requested == "sota":
-            return ([], "sota")
-
-    bin_p = Path(binary_path) if binary_path is not None else ensure_eye_tracker_binary(cache_dir)
-    if bin_p is not None:
-        return ([str(bin_p)], "vision")
-    return ([], requested)
-
-
-def _find_swiftc() -> str | None:
-    found = shutil.which("swiftc")
-    if found:
-        return found
-    usr_bin = Path("/usr/bin/swiftc")
-    if usr_bin.is_file() and os.access(usr_bin, os.X_OK):
-        return str(usr_bin)
-    return None
-
-
-def ensure_eye_tracker_binary(
-    cache_dir: Path | str | None = None,
-    *,
-    force: bool = False,
-    source_path: Path | str | None = None,
-) -> Path | None:
-    """Compile ``pet_eye_tracker.swift`` into ``cache_dir/bin/panemog-eye-tracker`` if stale."""
-    if sys.platform != "darwin":
-        return None
-
-    src = Path(source_path) if source_path is not None else EYE_TRACKER_SOURCE_PATH
-    try:
-        if not src.is_file():
-            log(f"eye tracker skipped: source missing at {src}")
-            return None
-        src_stat = src.stat()
-        source_hash = hashlib.sha256(src.read_bytes()).hexdigest()
-    except OSError as exc:
-        log(f"eye tracker source read failed: {exc!r}")
-        return None
-
-    bin_path = eye_tracker_binary_path(cache_dir)
-    stamp_path = bin_path.with_suffix(".sha256")
-
-    if not force and bin_path.is_file() and os.access(bin_path, os.X_OK):
-        try:
-            bin_stat = bin_path.stat()
-            stamp_hash = (
-                stamp_path.read_text(encoding="utf-8").strip()
-                if stamp_path.is_file()
-                else None
-            )
-            hash_ok = stamp_hash is None or stamp_hash == source_hash
-            if hash_ok and bin_stat.st_mtime_ns >= src_stat.st_mtime_ns:
-                return bin_path
-        except OSError:
-            pass
-
-    swiftc = _find_swiftc()
-    if not swiftc:
-        log("eye tracker skipped: swiftc not found")
-        return None
-
-    tmp_path = ""
-    try:
-        bin_path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_path = tempfile.mkstemp(dir=bin_path.parent, prefix=".tmp-eye-bin-")
-        os.close(fd)
-        res = subprocess.run(
-            [swiftc, "-O", str(src), "-o", tmp_path],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=90,
-        )
-        if res.returncode != 0 or not os.path.isfile(tmp_path):
-            err = (res.stderr or res.stdout or "").strip()[:300]
-            log(f"eye tracker compile failed (rc={res.returncode}): {err}")
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
-            return None
-
-        os.chmod(tmp_path, 0o755)
-        os.replace(tmp_path, bin_path)
-        _atomic_write_text(stamp_path, f"{source_hash}\n", ".tmp-eye-stamp-")
-        return bin_path
-    except Exception as exc:
-        if tmp_path:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
-        log(f"eye tracker compile error: {exc!r}")
-        return None
+    """Resolve the tracker argv prefix (without fps/camera) and engine name; [] when not installed."""
+    name = _model_name(eye_cfg.get("model"))
+    status = sota_runtime_status(cache_dir, name)
+    if not status["ready"]:
+        return ([], "unigaze")
+    return (
+        [
+            status["venv_python"],
+            status["script_path"],
+            "--models-dir",
+            status["models_dir"],
+            "--model",
+            name,
+        ],
+        "unigaze",
+    )
 
 
 def list_cameras(
-    binary_path: Path | str | None = None,
+    cache_dir: Path | str | None = None,
     *,
-    timeout: float = 10.0,
+    timeout: float = 20.0,
 ) -> list[dict[str, Any]]:
-    """Return available macOS video capture devices via the native Swift helper."""
-    bin_path = Path(binary_path) if binary_path is not None else ensure_eye_tracker_binary()
-    if bin_path is None or not bin_path.is_file():
+    """Return available video capture devices via the neural tracker's AVFoundation helper."""
+    status = sota_runtime_status(cache_dir)
+    if not status["venv_ok"] or not status["script_ok"]:
         return []
     try:
         res = subprocess.run(
-            [str(bin_path), "--list-cameras"],
+            [status["venv_python"], status["script_path"], "--list-cameras"],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -417,8 +595,8 @@ def load_pet_eye_config(session: str, base_dir: Path | str | None = None) -> dic
             pass
     if cfg.get("mode") not in EYE_MODES:
         cfg["mode"] = "off"
-    eng = str(cfg.get("engine") or "auto").strip().lower()
-    cfg["engine"] = eng if eng in EYE_ENGINES else "auto"
+    cfg["engine"] = "unigaze"
+    cfg["model"] = _model_name(cfg.get("model"))
     cfg["record"] = bool(cfg.get("record", True))
     cfg["camera"] = str(cfg.get("camera") or "")
     cfg["fps"] = _clamp(float(cfg.get("fps", 15.0) or 15.0), 2.0, 60.0)
@@ -489,8 +667,8 @@ def save_pet_eye_config(
     merged.update(cfg)
     if merged.get("mode") not in EYE_MODES:
         merged["mode"] = "off"
-    if str(merged.get("engine") or "").strip().lower() not in EYE_ENGINES:
-        merged["engine"] = "auto"
+    merged["engine"] = "unigaze"
+    merged["model"] = _model_name(merged.get("model"))
     merged["updated_at"] = round(time.time(), 3)
     path = eye_config_path(session, base_dir)
     _atomic_write_text(path, json.dumps(merged, indent=2, sort_keys=True) + "\n")
@@ -2024,14 +2202,10 @@ def _sample_direct_calibration(
     duration_seconds: float,
     base_dir: Path | str | None,
 ) -> tuple[float, float] | None:
-    bin_path = ensure_eye_tracker_binary()
-    if bin_path is None:
-        return None
     eye_cfg = load_pet_eye_config(session, base_dir)
-    cmd = [str(bin_path), "--fps", str(float(eye_cfg.get("fps") or 15.0))]
-    cam = str(eye_cfg.get("camera") or "").strip()
-    if cam:
-        cmd.extend(["--camera", cam])
+    cmd = eye_tracker_cmd(eye_cfg)
+    if not cmd:
+        return None
     try:
         proc = subprocess.Popen(
             cmd,
@@ -2194,13 +2368,8 @@ def run_eye_calibration_tui(
                 start_stream_fn(session, active_stream_path)
                 stream_started = True
             elif not daemon_up:
-                bin_path = ensure_eye_tracker_binary()
-                if bin_path is not None:
-                    eye_cfg_now = load_pet_eye_config(session, base_dir)
-                    cmd = [str(bin_path), "--fps", str(float(eye_cfg_now.get("fps") or 15.0))]
-                    cam = str(eye_cfg_now.get("camera") or "").strip()
-                    if cam:
-                        cmd.extend(["--camera", cam])
+                cmd = eye_tracker_cmd(load_pet_eye_config(session, base_dir))
+                if cmd:
                     direct_proc = subprocess.Popen(
                         cmd,
                         stdin=subprocess.DEVNULL,
@@ -2521,12 +2690,7 @@ def run_eye_topbar_tui(
             if not active:
                 break
             tsize = shutil.get_terminal_size(fallback=(100, 1))
-            eng_cfg = str(eye_cfg.get("engine") or "auto")
-            eff_eng = (
-                "sota"
-                if (eng_cfg in ("auto", "sota") and sota_runtime_status().get("ready"))
-                else "vision"
-            )
+            eff_eng = "unigaze"
             line = render_eye_topbar_line(
                 tsize.columns,
                 mode=str(eye_cfg.get("mode") or "focus"),
@@ -2902,16 +3066,8 @@ def run_eye_pursuit_calibration_tui(
             start_stream_fn(session, active_stream_path)
             stream_started = True
         elif not daemon_up:
-            cmd_prefix, _eff = resolve_eye_tracker_cmd(eye_cfg)
-            if not cmd_prefix:
-                bin_path = ensure_eye_tracker_binary()
-                if bin_path is not None:
-                    cmd_prefix = [str(bin_path)]
-            if cmd_prefix:
-                cmd = list(cmd_prefix) + ["--fps", str(float(eye_cfg.get("fps") or 24.0))]
-                cam = str(eye_cfg.get("camera") or "").strip()
-                if cam:
-                    cmd.extend(["--camera", cam])
+            cmd = eye_tracker_cmd(eye_cfg)
+            if cmd:
                 direct_out_fh = active_stream_path.open("a", encoding="utf-8", buffering=1)
                 direct_proc = subprocess.Popen(
                     cmd,

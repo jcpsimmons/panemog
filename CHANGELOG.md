@@ -2,6 +2,15 @@
 
 All notable changes to panemog. Versions follow [SemVer](https://semver.org); tags are `vX.Y.Z`.
 
+## [Unreleased]
+
+### Changed
+- **Eye gaze now runs on UniGaze (`mog pet eye`):** The L2CS-Net (Gaze360) model and the Apple Vision fallback are replaced by UniGaze-B, a MAE-pretrained ViT (WACV 2026). It runs on ETH-XGaze-normalized face crops, maps the 3D gaze ray onto the physical screen plane, and starts on CPU (~25 ms/frame) before switching to a cached CoreML GPU session. `--model unigaze_l16|unigaze_h14` selects the larger variants.
+- **Download on first use:** Nothing ships in the package. The first `mog pet eye on|focus` (or `mog pet eye setup`) shows the size and the non-commercial MG-NC-RAI-2.0 licence for the weights, asks before downloading, and installs with a progress bar and ETA. Weights come from Hugging Face pinned to a commit and SHA-256, are resumable, and are converted to ONNX locally. Non-interactive callers get a clear error instead of a silent download.
+
+### Removed
+- Native Swift/Apple Vision eye tracker (`pet_eye_tracker.swift`) and the `vision` engine; legacy `engine` values map to UniGaze.
+
 ## [0.7.0] - 2026-12-12
 
 ### Changed
