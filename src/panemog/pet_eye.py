@@ -2733,7 +2733,8 @@ def render_eye_topbar_line(
 ) -> str:
     """Render a crisp 1-row native ANSI status/hotkey topbar for eye tracking.
 
-    While ``boot["pending"]`` the bar shows a warm-up countdown instead of the mode.
+    While ``boot["pending"]`` (tracking on CPU, GPU still loading) an amber progress
+    segment sits beside the mode, keeping the hotkeys visible.
     """
     w = max(20, int(cols))
     mode_u = str(mode or "focus").strip().upper()
@@ -2749,44 +2750,34 @@ def render_eye_topbar_line(
     white = "\x1b[1;38;2;245;245;255m"
     amber = "\x1b[1;38;2;255;196;64m"
 
+    gpu_seg = ""
     if boot and boot.get("pending"):
+        # Already tracking on CPU: show the GPU load as a quiet progress segment.
         rem = boot.get("remaining")
-        eta = boot.get("eta")
         if rem is None:
-            msg, clock, frac = "STARTING CAMERA + MODEL", "", 0.0
+            gpu_seg = "CPU · GPU LOADING  "
         else:
             rem_i = max(1, int(math.ceil(float(rem))))
-            clock = f"{rem_i // 60}:{rem_i % 60:02d}"
-            total = float(eta or rem_i)
+            total = float(boot.get("eta") or rem_i)
             frac = _clamp(1.0 - float(rem) / max(1.0, total), 0.0, 0.99)
-            msg = "BOOTING GPU GAZE MODEL"
-        b_right = " Cmd+E STOP "
-        head = f" ◌ EYE WARMING UP  {msg}  "
-        bar_w = max(0, min(24, w - len(head) - len(clock) - len(b_right) - 6))
-        bar = ""
-        if bar_w >= 6:
-            filled = int(round(bar_w * frac))
-            bar = "[" + "█" * filled + "░" * (bar_w - filled) + "] "
-        plain = head + bar + clock
-        if len(plain) + len(b_right) <= w:
-            gap = " " * (w - len(plain) - len(b_right))
-            return (
-                f"\x1b[1;1H{bg}{amber} ◌ EYE WARMING UP{white}  {dim}{msg}  "
-                f"{pink}{bar}{white}{clock}{gap}{pink}Cmd+E {white}STOP \x1b[0m"
-            )
-        compact = f" ◌ EYE WARMING UP {clock} "
-        compact = compact[:w].ljust(w)
-        return f"\x1b[1;1H{bg}{amber}{compact}\x1b[0m"
+            filled = int(round(8 * frac))
+            gpu_seg = f"CPU · GPU [{'█' * filled}{'░' * (8 - filled)}] {rem_i // 60}:{rem_i % 60:02d} SMOOTHER SOON  "
+    left = left.rstrip() + "  " + gpu_seg if gpu_seg else left
 
     plain_len = len(left) + len(right)
     if plain_len <= w:
         gap = " " * (w - plain_len)
         return (
             f"\x1b[1;1H{bg}"
-            f"{pink} ◉ EYE {mode_u}{white}  {rec_tag}{cyan if voice else dim}{voice_tag}{dim}[{eng_u}]{gap}"
+            f"{pink} ◉ EYE {mode_u}{white}  {rec_tag}{cyan if voice else dim}{voice_tag}{dim}[{eng_u}]"
+            f"{'  ' + amber + gpu_seg if gpu_seg else ' '}{gap}"
             f"{cyan}Cmd+Shift+M {white}VOICE  {cyan}Cmd+R {white}RECALIBRATE  {pink}Cmd+E {white}STOP \x1b[0m"
         )
-    compact = f" ◉ EYE {mode_u} · Cmd+R CAL · Cmd+E STOP "
+    gpu_short = ""
+    if gpu_seg and boot and boot.get("remaining") is not None:
+        rem_c = max(1, int(math.ceil(float(boot["remaining"]))))
+        gpu_short = f" · GPU {rem_c // 60}:{rem_c % 60:02d}"
+    compact = f" ◉ EYE {mode_u}{gpu_short} · Cmd+R CAL · Cmd+E STOP "
     if len(compact) > w:
         compact = compact[:w]
     else:

@@ -1982,7 +1982,9 @@ def run_pet_daemon(
             if eye_mode != "off":
                 payload["eye_mode"] = eye_mode
                 payload["eye_rec"] = bool(eye_recorder is not None)
-                eye_warming = bool(eye_boot.get("pending"))
+                # Track from the first frame on CPU (identical accuracy); the GPU only makes
+                # frames faster once it has loaded, shown as a progress bar in the top bar.
+                eye_warming = False
                 payload["eye_reticle"] = eye_mode == "focus" and not eye_warming
                 if eye_mode != "focus" or eye_warming:
                     gaze_focus_tracker.reset()
@@ -2109,7 +2111,6 @@ def run_pet_daemon(
                 voice_on = (
                     eye_mode == "focus"
                     and bool(eye_cfg.get("voice", True))
-                    and not bool(eye_boot.get("pending"))
                     and front_rect is not None
                     and not payload.get("hide")
                 )
@@ -2177,11 +2178,7 @@ def run_pet_daemon(
                 and not calibrating_now
             )
             # No front_rect condition: a window-focus flicker must not close and reopen it.
-            _sync_eye_boot_pane(
-                eye_mode != "off"
-                and bool(eye_boot.get("pending"))
-                and not calibrating_now
-            )
+            _sync_eye_boot_pane(False)  # warm-up now shows in the top bar instead
 
             has_oneshot = bool(
                 queued_trick is not None
