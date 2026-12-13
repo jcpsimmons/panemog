@@ -82,10 +82,10 @@ class TestVoiceFollower(unittest.TestCase):
         time.sleep(0.05)
         self.assertEqual(self.writes[-1], ("terminal_1", (13,)))
 
-    def test_short_blink_does_not_send_and_busy_pane_skipped(self) -> None:
+    def test_short_blink_does_not_send_and_waiting_pane_skipped(self) -> None:
         vf = self._vf()
-        self._tick(vf, "1", status={"1": "working"})
-        self.assertIsNone(vf.active_pane)
+        self._tick(vf, "1", status={"1": "waiting"})
+        self.assertIsNone(vf.active_pane)  # permission prompt: never press keys there
         self._tick(vf, "1")
         self._tick(vf, "1", closed=True)
         self.clock.t += 0.2

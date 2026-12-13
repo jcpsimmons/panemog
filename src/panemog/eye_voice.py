@@ -46,7 +46,10 @@ BLINK_SEND_S = 0.6
 FINALIZE_S = 0.7
 SEND_IT_RE = re.compile(r"[\s,.;:!?-]*\bsend it\b[\s.!?]*$", re.IGNORECASE)
 VOICE_AGENTS = ("claude", "agy")
-_IDLE_STATUSES = ("idle", "done", "fresh", "new", "ready")
+# Dictation is keypress-driven (F5 / held Space), so a busy agent is fine: both CLIs queue
+# the prompt. Only a pane sitting on a permission prompt is skipped, where a key could
+# answer it.
+_BLOCKED_STATUSES = ("waiting",)
 
 F5 = (27, 91, 49, 53, 126)  # ESC [ 1 5 ~
 ENTER = (13,)
@@ -324,7 +327,7 @@ class VoiceFollower:
         if focused_pane is not None:
             agent = pane_agent.get(focused_pane, "")
             status = pane_status.get(focused_pane, "idle")
-            if agent in VOICE_AGENTS and status in _IDLE_STATUSES:
+            if agent in VOICE_AGENTS and status not in _BLOCKED_STATUSES:
                 want = focused_pane
         if focused_pane != self._failed_pane:
             self._failed_pane = None
