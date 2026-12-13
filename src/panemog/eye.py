@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from panemog.config import load_config
-from panemog.eye_voice import CLOSED_EAR as VOICE_CLOSED_EAR
+from panemog.eye_voice import ClosedEyeDetector
 from panemog.eye_voice import VoiceFollower, agent_status_from_title
 from panemog.mouse_daemon import (
     _acknowledge_pane_click,
@@ -420,6 +420,7 @@ def run_eye_daemon(
     latest_raw_features: list[float] | None = None
     latest_raw_features_at = -10.0
     latest_raw_blink = False
+    closed_eyes = ClosedEyeDetector()
     latest_raw_ears: tuple[float, float] = (0.3, 0.3)
     last_click_count: int | None = None
     gaze_focus_tracker = GazePaneFocusTracker(dwell_seconds=0.28, cooldown_seconds=0.22)
@@ -758,6 +759,7 @@ def run_eye_daemon(
                                 float(sample.get("left_ear", 0.3) or 0.3),
                                 float(sample.get("right_ear", 0.3) or 0.3),
                             )
+                            closed_eyes.update(*latest_raw_ears, latest_raw_blink, now)
                         sample_t = float(sample.get("ts") or time.time())
                         reticle_nx, reticle_ny = reticle_filter.step(float(nx), float(ny), sample_t)
                         nx, ny = gaze_stabilizer.step(nx, ny, sample_t)
@@ -950,9 +952,7 @@ def run_eye_daemon(
                         pane_agent=v_agent,
                         pane_status=v_status,
                         eyes_closed=bool(
-                            latest_raw_blink
-                            and (now - latest_raw_features_at) <= 0.25
-                            and max(latest_raw_ears) <= VOICE_CLOSED_EAR
+                            (now - latest_raw_features_at) <= 0.25 and closed_eyes.closed(now)
                         ),
                     )
                 except Exception as exc:

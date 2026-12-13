@@ -47,6 +47,39 @@ ESC = (27,)
 # Eyes count as deliberately closed only below this eye-openness (tracker EAR proxy,
 # 0.32 = open). Looking down at the keyboard reads ~0.10-0.15, so keep well under that.
 CLOSED_EAR = 0.06
+# Per-user: eyes count as closed when both eyes read below this fraction of the user's
+# own open-eye level (MediaPipe blink scores vary a lot by face, glasses and lighting:
+# one tester's closed eyes read 0.09-0.16 with 0.27 open). Clamped to a sane band.
+CLOSED_FRACTION = 0.65
+CLOSED_EAR_MIN, CLOSED_EAR_MAX = 0.10, 0.20
+CLOSED_FLICKER_S = 0.15  # a frame that briefly reads "open" doesn't restart the hold
+
+
+class ClosedEyeDetector:
+    """Decide "eyes deliberately closed" from per-sample eye openness, per user."""
+
+    def __init__(self, window: int = 400) -> None:
+        self._open: list[float] = []
+        self._window = window
+        self._last_closed_at = -1e9
+
+    def threshold(self) -> float:
+        if len(self._open) < 30:
+            return CLOSED_EAR_MAX * 0.85
+        base = sorted(self._open)[len(self._open) // 2]
+        return max(CLOSED_EAR_MIN, min(CLOSED_EAR_MAX, base * CLOSED_FRACTION))
+
+    def update(self, left_ear: float, right_ear: float, blink: bool, now: float) -> None:
+        hi = max(left_ear, right_ear)
+        if not blink and hi > CLOSED_EAR_MAX:
+            self._open.append(hi)
+            if len(self._open) > self._window:
+                del self._open[: -self._window]
+        if hi <= self.threshold():
+            self._last_closed_at = now
+
+    def closed(self, now: float) -> bool:
+        return (now - self._last_closed_at) <= CLOSED_FLICKER_S
 BLINK_ARM_S = 0.25
 BLINK_SEND_S = 0.6
 FINALIZE_S = 0.7

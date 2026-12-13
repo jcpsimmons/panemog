@@ -203,3 +203,35 @@ class TestEnableClaudeVoice(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestClosedEyeDetector(unittest.TestCase):
+    def test_adapts_to_user_and_ignores_normal_blinks(self) -> None:
+        from panemog.eye_voice import ClosedEyeDetector
+
+        d = ClosedEyeDetector()
+        t = 0.0
+        for _ in range(100):  # open eyes read ~0.27 for this user
+            t += 0.033
+            d.update(0.27, 0.26, False, t)
+            self.assertFalse(d.closed(t))
+        self.assertAlmostEqual(d.threshold(), 0.27 * 0.65, places=2)
+        # A normal 0.15 s blink: closed only briefly
+        held = 0.0
+        for _ in range(5):
+            t += 0.033
+            d.update(0.09, 0.12, True, t)
+            held += 0.033 if d.closed(t) else 0.0
+        for _ in range(10):
+            t += 0.033
+            d.update(0.27, 0.26, False, t)
+        self.assertFalse(d.closed(t))
+        self.assertLess(held, 0.6)
+        # Deliberate close reading 0.09-0.16 (never near 0.06), with a flicker frame
+        start = t
+        for i in range(30):
+            t += 0.033
+            hi = 0.19 if i == 10 else 0.16
+            d.update(0.09, hi, True, t)
+            self.assertTrue(d.closed(t), f"frame {i}")
+        self.assertGreaterEqual(t - start, 0.9)
