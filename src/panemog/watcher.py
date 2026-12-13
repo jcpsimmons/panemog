@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -397,6 +398,15 @@ def run_agy_watcher(
                                         parsed,
                                         require_newer_than_state=False,
                                     )
+                                    try:
+                                        from panemog.forks import apply_agy_fork_entry
+
+                                        apply_agy_fork_entry(
+                                            session, cfg, parsed, config_override=config_override,
+                                            panemog_cmd=shutil.which("mog") or shutil.which("panemog"),
+                                        )
+                                    except Exception as exc:
+                                        log(f"[{session}] agy fork pane error: {exc!r}")
 
             ticks += 1
             if ticks % 4 == 0:

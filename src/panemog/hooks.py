@@ -546,6 +546,22 @@ def handle_claude_hook(
     sid = str(payload.get("session_id") or "")
     cwd = str(payload.get("cwd") or "")
 
+    # Fork panes: a /fork copy runs in a pre-started Claude background process whose
+    # ZELLIJ_* env is whoever started it. Route its events to the pane showing it.
+    from panemog import forks
+
+    session, pane_id = forks.resolve_hook_target(sid, session, pane_id)
+    if event == "SessionStart" and sid and str(payload.get("source") or "").strip().lower() == "fork":
+        if forks.handle_claude_fork(
+            cfg, session, pane_id, sid, cwd, panemog_cmd, config_override,
+            transcript_path=str(payload.get("transcript_path") or ""),
+        ):
+            return
+    elif sid and not forks.is_registered(sid):
+        known = str(load_pane_state(session, pane_id).get("session_id") or "")
+        if known and known != sid and forks.hook_from_background_session():
+            return  # an unshown background copy: never let it overwrite this pane
+
     sum_cfg = cfg.get("summarizer", {})
     status_cfg = cfg.get("status", {})
     max_words = int(sum_cfg.get("max_words", 3))

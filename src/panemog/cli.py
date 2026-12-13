@@ -622,30 +622,42 @@ def _cmd_pane(args: argparse.Namespace) -> int:
         )
         locked = bool(existing.get("title_locked") and existing.get("title"))
         label = str(agent_cfg.get("label") or agent_name)
-        initial_title = str(existing["title"]) if locked else f"{label} · {args.slot}"
+        resume_id = str(getattr(args, "resume", None) or getattr(args, "attach", None) or "")
+        initial_title = (
+            str(existing["title"]) if locked
+            else (str(getattr(args, "title", None) or "") or f"{label} · {args.slot}")
+        )
         now = time.time()
         pane_state: dict[str, Any] = {
             "pane_id": pane_id,
             "session": session,
             "slot": args.slot,
             "agent": agent_name,
-            "session_id": "",
+            "session_id": resume_id,
             "title": initial_title,
-            "title_source": str(existing.get("title_source") or "manual") if locked else "fresh",
+            "title_source": (
+                str(existing.get("title_source") or "manual") if locked
+                else ("session" if resume_id else "fresh")
+            ),
             "cwd": cwd,
             "history": [],
             "updated": now,
         }
         if locked:
             pane_state["title_locked"] = True
-        transition_status(pane_state, "fresh", now=now)
+        status0 = "idle" if resume_id else "fresh"
+        transition_status(pane_state, status0, now=now)
         save_pane_state(session, pane_id, pane_state)
+        if resume_id and agent_name == "claude":
+            from panemog.forks import register_session_pane
+
+            register_session_pane(session, resume_id, pane_id)
         apply_pane_appearance(
             cfg,
             session,
             pane_id,
             agent_name,
-            "fresh",
+            status0,
             initial_title,
             reset_if_untinted=True,
             cwd=cwd,
@@ -660,6 +672,9 @@ def _cmd_pane(args: argparse.Namespace) -> int:
     )
     if redacted:
         cmd_list = strip_unsafe_stream_args(cmd_list)
+    resume_arg = str(getattr(args, "resume", None) or "")
+    if resume_arg and agent_name in ("claude", "agy"):
+        cmd_list += ["--resume", resume_arg]
     orig_cmd = cmd_list[0]
     exe = shutil.which(orig_cmd)
     rc = 0
@@ -677,6 +692,11 @@ def _cmd_pane(args: argparse.Namespace) -> int:
             cfg=cfg,
             no_flag=bool(getattr(args, "no_agent_context", False)),
         )
+        attach_id = str(getattr(args, "attach", None) or "")
+        if attach_id and agent_name == "claude":
+            # A running background session (a /fork copy) opens with `claude attach`;
+            # `--resume` plus extra flags is refused while it runs.
+            cmd_list = [cmd_list[0], "attach", attach_id[:8]]  # attach takes the short ID
         os.chdir(cwd)
         shell_on_exit = bool(cfg.get("grid", {}).get("shell_on_exit", True))
         shell = os.environ.get("SHELL") or "/bin/zsh"
@@ -1014,6 +1034,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if cmd == "hook":
         return handle_hook(args.agent, args.event, config_override=args.config)
+    if cmd == "_fork-pane":
+        return _lazy("panemog.forks", "cmd_fork_pane")(args, panemog_bin=_resolve_panemog_bin(), balance_fn=_cmd_balance)
     if cmd == "_pane":
         return _cmd_pane(args)
     if cmd == "_pane-start":
