@@ -36,6 +36,13 @@ from typing import Any
 from panemog.state import log
 
 START_DWELL_S = 0.6
+# "Send it" needs the words on screen, but both CLIs only insert the transcript when
+# dictation stops. So on a pause in speech (default-mic loudness), commit: stop, let the
+# text land, check it for "send it", then restart dictation in the same pane.
+PAUSE_COMMIT_S = 0.9     # silence after speech that counts as a pause
+SPEECH_MIN_S = 0.3       # this much speech since the last commit before a pause commits
+SPEECH_OVER_FLOOR_DB = 14.0
+COMMIT_SETTLE_MAX_S = 3.5  # wait at most this long for the transcript to land
 STOP_GRACE_S = 0.45   # focus must stay off the dictating pane this long before stopping
 RESTART_COOLDOWN_S = 2.0  # never re-start the same pane sooner than this
 # Antigravity allows one live dictation stream per account and frees it a beat after F5
@@ -256,6 +263,7 @@ class VoiceFollower:
         claude_ready_fn: Callable[[], bool] = claude_voice_enabled,
         claude_enable_fn: Callable[[], bool] = ensure_claude_voice_enabled,
         clock: Callable[[], float] = time.monotonic,
+        mic: Any = None,
     ) -> None:
         self.session = session
         self._write = write_bytes_fn
@@ -283,6 +291,13 @@ class VoiceFollower:
         self._agy_released_at = -1e9
         self._agy_busy: dict[str, int] = {}
         self.hint: str | None = None
+        # Pause detection (mic: object with set_active(bool) and level() -> dBFS | None).
+        self._mic = mic
+        self._floor_db: float | None = None
+        self._speech_s = 0.0
+        self._last_voice_at = -1e9
+        self._last_level_at: float | None = None
+        self._commit: dict[str, Any] | None = None
 
     # -- driver -----------------------------------------------------------
     def _start(self, pane: str, agent: str) -> bool:
@@ -310,6 +325,8 @@ class VoiceFollower:
         self._baseline = {ln.rstrip() for ln in screen0.splitlines() if ln.strip()}
         self._scan_result = None
         self._verified = agent != "claude"
+        self._speech_s = 0.0
+        self._last_voice_at = -1e9
         log(f"[{self.session}] voice on -> pane {pane} ({agent})")
         return True
 
@@ -331,7 +348,79 @@ class VoiceFollower:
         self._armed = False
 
     def stop(self) -> None:
+        self._commit = None
         self._stop()
+        if self._mic is not None:
+            try:
+                self._mic.close()
+            except Exception:
+                pass
+
+    # -- pause detection -----------------------------------------------------
+    def _hear(self, now: float) -> None:
+        """Update speech/silence bookkeeping from the default mic's level."""
+        lvl = self._mic.level() if self._mic is not None else None
+        prev = self._last_level_at
+        self._last_level_at = now
+        if lvl is None:
+            return
+        # Noise floor: drops fast, rises slowly (speech can't drag it up).
+        if self._floor_db is None or lvl < self._floor_db:
+            self._floor_db = lvl
+        else:
+            self._floor_db += (lvl - self._floor_db) * 0.002
+        if lvl >= max(-55.0, self._floor_db + SPEECH_OVER_FLOOR_DB):
+            if prev is not None:
+                self._speech_s += min(0.1, now - prev)
+            self._last_voice_at = now
+
+    def _begin_commit(self, now: float) -> None:
+        pane, agent = self.active_pane, self.active_agent
+        if pane is None or agent is None:
+            return
+        tid = f"terminal_{pane}"
+        before = self._dump(self.session, tid) or ""
+        baseline = set(self._baseline)
+        # Stop recording without the usual pane cooldown: we restart right after.
+        if agent == "agy":
+            self._write(self.session, tid, *F5)
+        elif self._hold is not None:
+            self._hold.release()
+            self._hold = None
+        self.active_pane = self.active_agent = None
+        self._closed_since = None
+        self._armed = False
+        self._commit = {"pane": pane, "agent": agent, "at": now, "before": before, "baseline": baseline}
+        log(f"[{self.session}] voice pause -> commit pane {pane}")
+
+    def _finish_commit(self, now: float, focused_pane: str | None) -> None:
+        c = self._commit
+        if c is None:
+            return
+        tid = f"terminal_{c['pane']}"
+        if now - c["at"] < 0.5:
+            return
+        screen = self._dump(self.session, tid) or ""
+        settling = re.search(r"[Tt]ranscribing|[Pp]rocessing", screen) or screen == c["before"]
+        if settling and now - c["at"] < COMMIT_SETTLE_MAX_S:
+            return
+        self._commit = None
+        n = find_send_it(screen, c["baseline"])
+        if n is not None:
+            self._write(self.session, tid, *([BACKSPACE] * n))
+            self._write(self.session, tid, *ENTER)
+            self._cue("sent")
+            self._last_stop[c["pane"]] = now
+            if c["agent"] == "agy":
+                self._agy_released_at = now
+            log(f"[{self.session}] voice sent pane {c['pane']} (said send it)")
+            return
+        if focused_pane == c["pane"]:
+            self._start(c["pane"], c["agent"])
+        else:
+            self._last_stop[c["pane"]] = now
+            if c["agent"] == "agy":
+                self._agy_released_at = now
 
     def _send(self, delete_chars: int = 0) -> None:
         pane = self.active_pane
@@ -366,8 +455,26 @@ class VoiceFollower:
             self._last_sig = sig
             log(f"[{self.session}] voice tick enabled={sig[0]} focus={sig[1]} agent={sig[2]!r} status={sig[3]!r}")
         if not enabled:
+            self._commit = None
             self._stop()
+            if self._mic is not None:
+                self._mic.set_active(False)
             return
+        if self._mic is not None:
+            self._mic.set_active(self.active_pane is not None or self._commit is not None)
+        if self._commit is not None:
+            self._finish_commit(now, focused_pane)
+            if self._commit is not None:
+                return
+        if self.active_pane is not None:
+            self._hear(now)
+            if (
+                self._speech_s >= SPEECH_MIN_S
+                and now - self._last_voice_at >= PAUSE_COMMIT_S
+                and (self.active_agent != "claude" or self._verified)
+            ):
+                self._begin_commit(now)
+                return
 
         # Blink-to-send while dictating (gaze is frozen during a blink, so focus holds).
         if self.active_pane is not None:

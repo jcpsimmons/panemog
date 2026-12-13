@@ -13,6 +13,7 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - Brief app switches no longer restart the eye tracker; it stops only after two minutes in the background.
 
 ### Added
+- Voice follows gaze: saying "send it" now works. panemog watches the default mic's loudness (never the audio itself) and, on a pause, commits the dictation so the words land, sends if they end in "send it", otherwise keeps dictating.
 - Eye gaze starts tracking instantly on CPU; the GPU (same accuracy, ~4x faster frames) loads in the background with an amber progress bar in the eye top bar.
 - **Voice follows gaze (`mog eye voice on|off|toggle`, `Cmd+Shift+M`):** In eye focus mode, the idle Claude Code or Antigravity pane you look at gets its own dictation turned on (Antigravity via `F5`, Claude Code via an emulated hold-to-talk `Space`, panemog switches Claude voice on in its settings automatically); looking away turns it off with the words left unsent. Close your eyes for ~0.6 s or end with "send it" to submit, with an audible arm and sent cue. Codex and Pi have no terminal dictation and are skipped.
 

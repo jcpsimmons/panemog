@@ -32,6 +32,7 @@ from typing import Any
 
 from panemog.config import load_config
 from panemog.eye_voice import ClosedEyeDetector
+from panemog.mic_level import MicLevelMonitor
 from panemog.eye_voice import VoiceFollower, agent_status_from_title
 from panemog.mouse_daemon import (
     _acknowledge_pane_click,
@@ -440,6 +441,7 @@ def run_eye_daemon(
             session,
             write_bytes_fn=write_bytes,
             dump_screen_fn=lambda sess, pane: dump_screen(sess, pane),
+            mic=MicLevelMonitor(),
         )
         if spawn_eye_fn is None
         else None

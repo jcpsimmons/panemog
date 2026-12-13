@@ -267,3 +267,80 @@ class TestScreenAgentOverride(unittest.TestCase):
         self.assertEqual(vf.active_agent, "agy")
         self.assertEqual(writes[0], ("terminal_5", F5))
         vf.stop()
+
+
+class FakeMic:
+    def __init__(self) -> None:
+        self.db: float | None = -62.0
+        self.active = False
+
+    def set_active(self, on: bool) -> None:
+        self.active = on
+
+    def level(self) -> float | None:
+        return self.db
+
+    def close(self) -> None:
+        self.active = False
+
+
+class TestPauseCommit(unittest.TestCase):
+    def setUp(self) -> None:
+        self._orig = (eye_voice.START_DWELL_S, eye_voice.FINALIZE_S)
+        eye_voice.START_DWELL_S = 0.0
+        eye_voice.FINALIZE_S = 0.0
+        self.writes: list[tuple[str, tuple[int, ...]]] = []
+        self.cues: list[str] = []
+        self.screen = "> \n? for shortcuts      auto · Orchestrator · Gemini 4 Neon · high\n"
+        self.clock = FakeClock()
+        self.mic = FakeMic()
+        self.vf = VoiceFollower(
+            "demo",
+            write_bytes_fn=lambda _s, pane, *b: self.writes.append((pane, tuple(b))),
+            dump_screen_fn=lambda _s, _p: self.screen,
+            cue_fn=self.cues.append,
+            claude_ready_fn=lambda: True,
+            claude_enable_fn=lambda: False,
+            clock=self.clock,
+            mic=self.mic,
+        )
+
+    def tearDown(self) -> None:
+        eye_voice.START_DWELL_S, eye_voice.FINALIZE_S = self._orig
+
+    def _run(self, seconds: float, db: float) -> None:
+        self.mic.db = db
+        end = self.clock.t + seconds
+        while self.clock.t < end:
+            self.clock.t += 0.033
+            self.vf.tick(enabled=True, focused_pane="1", pane_agent={"1": "agy"}, pane_status={"1": "idle"}, eyes_closed=False)
+
+    def test_pause_commits_and_send_it_submits(self) -> None:
+        self._run(0.5, -62.0)  # settle noise floor, start dictation
+        self.assertEqual(self.vf.active_pane, "1")
+        self.assertTrue(self.mic.active)
+        self._run(0.8, -30.0)  # speaking
+        self._run(1.0, -62.0)  # pause -> commit (F5 inserts the transcript)
+        self.assertIsNone(self.vf.active_pane)
+        self.assertEqual(self.writes[-1], ("terminal_1", F5))
+        self.screen = "> fix the flaky test, send it.\n? for shortcuts      auto · Orchestrator · Gemini 4 Neon · high\n"
+        self._run(0.7, -62.0)
+        self.assertIn("sent", self.cues)
+        self.assertEqual(self.writes[-1], ("terminal_1", (13,)))
+        self.assertEqual(self.writes[-2], ("terminal_1", tuple([127] * len(", send it."))))
+
+    def test_pause_without_send_it_restarts_dictation(self) -> None:
+        self._run(0.5, -62.0)
+        self._run(0.8, -30.0)
+        self._run(1.0, -62.0)
+        self.screen = "> fix the flaky test\n? for shortcuts      auto · Orchestrator · Gemini 4 Neon · high\n"
+        n_before = len(self.writes)
+        self._run(0.7, -62.0)
+        self.assertNotIn("sent", self.cues)
+        self.assertEqual(self.vf.active_pane, "1")
+        self.assertEqual(self.writes[n_before:], [("terminal_1", F5)])  # recording again
+
+    def test_silence_alone_never_commits(self) -> None:
+        self._run(5.0, -62.0)
+        self.assertEqual(self.vf.active_pane, "1")
+        self.assertEqual(len(self.writes), 1)  # just the start
