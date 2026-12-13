@@ -1170,9 +1170,9 @@ class TestPetEyeCLI(unittest.TestCase):
                     )
                 self.assertEqual(rc, 0)
                 sent = [json.loads(line) for line in fake_overlay.stdin.lines]
-                # Reticle tracks the live gaze point in real time (no snap to the pane center)
-                self.assertNotEqual((sent[0]["x"], sent[0]["y"]), (750.0, 400.0))
-                self.assertEqual(sent[0]["x"], 625.0)
+                # Reticle snaps to the exact pane center (750, 400)
+                self.assertEqual(sent[0]["x"], 750.0)
+                self.assertEqual(sent[0]["y"], 400.0)
                 # Click on iter 1 fitted and persisted a 10-D cal_model
                 persisted = load_pet_eye_config("demo")
                 self.assertIsNotNone(persisted["cal_model"])

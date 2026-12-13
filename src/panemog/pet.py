@@ -1981,8 +1981,11 @@ def run_pet_daemon(
                             float(front_rect[2]),
                             float(front_rect[3]),
                         )
-                        raw_fx = wx + float(latest_eye.get("nx", 0.5)) * ww
-                        raw_fy = wy + float(latest_eye.get("ny", 0.5)) * wh
+                        # Hit-test with the fixation/saccade-aware point: steady on a pane,
+                        # switches within ~2 samples of a real jump (lower latency than the
+                        # deadband stabilizer).
+                        raw_fx = wx + float(latest_eye.get("reticle_nx", latest_eye.get("nx", 0.5))) * ww
+                        raw_fy = wy + float(latest_eye.get("reticle_ny", latest_eye.get("ny", 0.5))) * wh
                         target_fx, target_fy = _clamp_to_window(raw_fx, raw_fy, (wx, wy, ww, wh))
                         hit_id, hit_rect = locate_gaze_pane(
                             target_fx,
@@ -2014,14 +2017,13 @@ def run_pet_daemon(
                                 hit_id,
                                 current_focused_id=cur_focused,
                             )
-                            # Reticle glides with the lightly filtered gaze point; pane focus
-                            # still hit-tests the stabilized point with dwell.
-                            rfx = wx + float(latest_eye.get("reticle_nx", latest_eye.get("nx", 0.5))) * ww
-                            rfy = wy + float(latest_eye.get("reticle_ny", latest_eye.get("ny", 0.5))) * wh
-                            rfx, rfy = _clamp_to_window(rfx, rfy, (wx, wy, ww, wh))
-                            target_fx = round(rfx, 1)
-                            target_fy = round(rfy, 1)
-                            last_focus_center = (target_fx, target_fy)
+                            # Reticle snaps to the center of the pane being looked at.
+                            if hit_rect is not None:
+                                target_fx = round(hit_rect[0] + hit_rect[2] * 0.5, 1)
+                                target_fy = round(hit_rect[1] + hit_rect[3] * 0.5, 1)
+                                last_focus_center = (target_fx, target_fy)
+                            elif last_focus_center is not None:
+                                target_fx, target_fy = last_focus_center
                         payload["x"] = target_fx
                         payload["y"] = target_fy
                         payload["eye_dwell"] = round(dwell, 3)
