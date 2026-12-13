@@ -98,6 +98,16 @@ class TestVoiceFollower(unittest.TestCase):
         self.assertIsNone(vf.active_pane)
 
 
+class TestTitleInference(unittest.TestCase):
+    def test_badges(self) -> None:
+        from panemog.eye_voice import agent_status_from_title as f
+
+        self.assertEqual(f("🟠 ✓ voice chat"), ("claude", "done"))
+        self.assertEqual(f("🔵 ● migrating notion"), ("agy", "working"))
+        self.assertEqual(f("🔴 WAIT ! approve sh"), ("", "waiting"))
+        self.assertEqual(f("○ new session"), ("", "idle"))
+
+
 class TestEnableClaudeVoice(unittest.TestCase):
     def test_sets_only_voice_keys(self) -> None:
         import json

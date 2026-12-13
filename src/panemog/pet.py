@@ -10,6 +10,7 @@ import json
 import math
 import os
 import random
+import re
 import select
 import shutil
 import signal
@@ -103,7 +104,7 @@ from panemog.state import (
     normalize_pane_id,
     state_dir,
 )
-from panemog.eye_voice import VoiceFollower
+from panemog.eye_voice import VoiceFollower, agent_status_from_title
 from panemog.zellij import (
     close_pane,
     dump_screen,
@@ -2095,12 +2096,25 @@ def run_pet_daemon(
                     and front_rect is not None
                     and not payload.get("hide")
                 )
+                v_agent: dict[str, str] = {}
+                v_status: dict[str, str] = {}
+                for vp in cached_panes:
+                    if vp.get("is_plugin") or vp.get("is_floating"):
+                        continue
+                    vid = normalize_pane_id(vp.get("id"))
+                    if not vid:
+                        continue
+                    t_agent, t_status = agent_status_from_title(str(vp.get("title") or ""))
+                    m_agent = re.search(r"--agent\s+(\S+)", str(vp.get("terminal_command") or ""))
+                    st = cached_states.get(vid) or {}
+                    v_agent[vid] = (m_agent.group(1) if m_agent else "") or str(st.get("agent") or t_agent)
+                    v_status[vid] = str(st.get("status") or t_status)
                 try:
                     voice_follower.tick(
                         enabled=voice_on,
                         focused_pane=voice_focus_pane if voice_on else None,
-                        pane_agent={k: str(v.get("agent") or "") for k, v in cached_states.items()},
-                        pane_status={k: str(v.get("status") or "idle") for k, v in cached_states.items()},
+                        pane_agent=v_agent,
+                        pane_status=v_status,
                         eyes_closed=bool(
                             latest_raw_blink and (now - latest_raw_features_at) <= 0.25
                         ),

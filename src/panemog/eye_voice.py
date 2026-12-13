@@ -47,6 +47,24 @@ ENTER = (13,)
 BACKSPACE = 127
 
 
+_BADGE_AGENTS = (("🟠", "claude"), ("[CC]", "claude"), ("🔵", "agy"), ("[AGY]", "agy"), ("🟢", "codex"), ("[CDX]", "codex"))
+
+
+def agent_status_from_title(title: str) -> tuple[str, str]:
+    """Infer (agent, status) from a panemog pane title like ``🟠 ✓ voice chat``."""
+    t = str(title or "")
+    agent = next((a for badge, a in _BADGE_AGENTS if badge in t), "")
+    if "WAIT" in t or "!" in t[:12]:
+        status = "waiting"
+    elif "●" in t[:8]:
+        status = "working"
+    elif "✓" in t[:8] or "READY" in t:
+        status = "done"
+    else:
+        status = "idle"
+    return agent, status
+
+
 def claude_voice_enabled(settings_path: Path | None = None) -> bool:
     """True when ~/.claude/settings.json has voice dictation turned on."""
     path = settings_path or (Path.home() / ".claude" / "settings.json")
