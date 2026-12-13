@@ -675,6 +675,22 @@ def save_pet_eye_config(
     return path
 
 
+_CAL_KEYS = ("cal_x", "cal_y", "cal_affine", "cal_model", "cal_anchors")
+
+
+def _save_eye_calibration(session: str, eye_cfg: dict[str, Any], base_dir: Path | str | None = None) -> Path:
+    """Persist only the calibration fields onto the live config.
+
+    Calibration runs for ~30 s from a config snapshot; writing the whole snapshot back
+    would clobber anything changed meanwhile (e.g. eye mode turned on mid-calibration).
+    """
+    live = load_pet_eye_config(session, base_dir)
+    for key in _CAL_KEYS:
+        if key in eye_cfg:
+            live[key] = eye_cfg[key]
+    return save_pet_eye_config(session, live, base_dir)
+
+
 def eye_is_calibrated(eye_cfg: dict[str, Any]) -> bool:
     """True when the config holds any fitted gaze calibration."""
     return bool(eye_cfg.get("cal_model") or eye_cfg.get("cal_affine") or eye_cfg.get("cal_anchors"))
@@ -2265,7 +2281,7 @@ def _sample_direct_calibration(
     )
     eye_cfg["cal_x"] = cal_x
     eye_cfg["cal_y"] = cal_y
-    save_pet_eye_config(session, eye_cfg, base_dir)
+    _save_eye_calibration(session, eye_cfg, base_dir)
     return (cal_x, cal_y)
 
 
@@ -2506,7 +2522,7 @@ def run_eye_calibration_tui(
                     eye_cfg["cal_model"] = None
                     eye_cfg["cal_anchors"] = []
                     mean_err = affine_err
-                save_pet_eye_config(session, eye_cfg, base_dir)
+                _save_eye_calibration(session, eye_cfg, base_dir)
                 _draw(
                     1.0,
                     f"CALIBRATED ★  ({len(pairs)} pts · avg err {mean_err * 100.0:.1f}%)",
@@ -2522,7 +2538,7 @@ def run_eye_calibration_tui(
                 eye_cfg["cal_affine"] = None
                 eye_cfg["cal_x"] = pairs[0][0]
                 eye_cfg["cal_y"] = pairs[0][1]
-                save_pet_eye_config(session, eye_cfg, base_dir)
+                _save_eye_calibration(session, eye_cfg, base_dir)
                 _draw(
                     1.0,
                     f"CALIBRATED ★  (center cal_x={pairs[0][0]:+.3f}, cal_y={pairs[0][1]:+.3f})",
@@ -3287,7 +3303,7 @@ def run_eye_pursuit_calibration_tui(
         eye_cfg["cal_anchors"] = anchors
         eye_cfg["cal_x"] = round(statistics.median(row[4] for row in trimmed_items), 5)
         eye_cfg["cal_y"] = round(statistics.median(row[5] for row in trimmed_items), 5)
-        save_pet_eye_config(session, eye_cfg, base_dir)
+        _save_eye_calibration(session, eye_cfg, base_dir)
 
         _draw(
             1.0,
