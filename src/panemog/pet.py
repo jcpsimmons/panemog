@@ -136,6 +136,8 @@ _PET_ACTIONS = (
     "eye",
 )
 _DEFAULT_SWIFTC = "/usr/bin/swiftc"
+# Seconds the overlay may stay hidden before the eye tracker (and camera) is stopped.
+EYE_HIDE_GRACE_S = 120.0
 PET_BINARY_NAME = "panemog-pet-overlay"
 PET_SOURCE_PATH = Path(__file__).resolve().parent / "assets" / "pet_overlay.swift"
 
@@ -1273,6 +1275,7 @@ def run_pet_daemon(
     eye_boot: dict[str, Any] = {"pending": False}
     eye_boot_written: tuple[Any, ...] | None = None
     eye_boot_pane_id: str | None = None
+    eye_hidden_since: float | None = None
     last_eye_boot_pane_ts = -10.0
     eye_boot_prev_focus: list[str | None] = [None]
     eye_spawned_fps: float | None = None
@@ -1734,8 +1737,16 @@ def run_pet_daemon(
                 cal_stream_until = -1.0
 
             eye_mode = str(eye_cfg.get("mode") or "off")
+            # Keep the tracker alive through brief hides (app switch, pane churn): a restart
+            # costs a fresh ~20 s GPU warm-up. Only stop after a sustained hide.
+            if target.get("hide"):
+                if eye_hidden_since is None:
+                    eye_hidden_since = now
+            else:
+                eye_hidden_since = None
+            hide_grace_over = eye_hidden_since is not None and (now - eye_hidden_since) >= EYE_HIDE_GRACE_S
             need_eye_proc = (
-                (eye_mode != "off" and not target.get("hide"))
+                (eye_mode != "off" and not hide_grace_over)
                 or calibrating_until > now
                 or (cal_stream_path is not None and cal_stream_until > now)
             )
@@ -2088,10 +2099,10 @@ def run_pet_daemon(
                 and not payload.get("hide")
                 and not calibrating_now
             )
+            # No front_rect condition: a window-focus flicker must not close and reopen it.
             _sync_eye_boot_pane(
                 eye_mode != "off"
                 and bool(eye_boot.get("pending"))
-                and front_rect is not None
                 and not calibrating_now
             )
 
