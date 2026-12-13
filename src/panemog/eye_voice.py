@@ -60,6 +60,36 @@ def claude_voice_enabled(settings_path: Path | None = None) -> bool:
     return bool(data.get("voiceEnabled"))
 
 
+def ensure_claude_voice_enabled(settings_path: Path | None = None) -> bool:
+    """Turn on Claude Code hold-to-talk in user settings (same as running ``/voice``).
+
+    Only the ``voice`` / ``voiceEnabled`` keys change; the rest of the file is kept.
+    Claude reloads settings live, so open sessions pick it up.
+    """
+    path = settings_path or (Path.home() / ".claude" / "settings.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (OSError, ValueError):
+        return False  # never overwrite a settings file we cannot parse
+    if not isinstance(data, dict):
+        return False
+    voice = data.get("voice") if isinstance(data.get("voice"), dict) else {}
+    voice = dict(voice)
+    voice["enabled"] = True
+    voice["mode"] = "hold"
+    data["voice"] = voice
+    data["voiceEnabled"] = True
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".panemog-tmp")
+        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        return False
+    log("enabled Claude Code voice dictation (hold) in user settings")
+    return True
+
+
 def strip_send_it(line: str) -> tuple[str, int] | None:
     """If ``line`` ends with "send it", return (kept text, chars to delete)."""
     m = SEND_IT_RE.search(line.rstrip("\n"))
@@ -143,6 +173,7 @@ class VoiceFollower:
         dump_screen_fn: Callable[[str, str], str | None],
         cue_fn: Callable[[str], Any] = play_voice_cue,
         claude_ready_fn: Callable[[], bool] = claude_voice_enabled,
+        claude_enable_fn: Callable[[], bool] = ensure_claude_voice_enabled,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.session = session
@@ -150,6 +181,7 @@ class VoiceFollower:
         self._dump = dump_screen_fn
         self._cue = cue_fn
         self._claude_ready = claude_ready_fn
+        self._claude_enable = claude_enable_fn
         self._clock = clock
         self.active_pane: str | None = None
         self.active_agent: str | None = None
@@ -171,9 +203,13 @@ class VoiceFollower:
         if agent == "agy":
             self._write(self.session, tid, *F5)
         elif agent == "claude":
+            # Re-assert on every hand-off: the user may have run /voice off since.
             if not self._claude_ready():
-                self.hint = "CLAUDE: run /voice once"
-                return False
+                if self._claude_enable():
+                    self.hint = "CLAUDE VOICE ON"
+                if not self._claude_ready():
+                    self.hint = self.hint or "CLAUDE: run /voice once"
+                    return False
             self._hold = _HoldSpace(self._write, self.session, tid)
         else:
             return False

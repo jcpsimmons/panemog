@@ -43,6 +43,7 @@ class TestVoiceFollower(unittest.TestCase):
             dump_screen_fn=lambda _s, _p: self.screen,
             cue_fn=self.cues.append,
             claude_ready_fn=lambda: claude_ready,
+            claude_enable_fn=lambda: False,
             clock=self.clock,
         )
 
@@ -95,6 +96,27 @@ class TestVoiceFollower(unittest.TestCase):
         self._tick(vf, "1")
         self._tick(vf, "1", enabled=False)
         self.assertIsNone(vf.active_pane)
+
+
+class TestEnableClaudeVoice(unittest.TestCase):
+    def test_sets_only_voice_keys(self) -> None:
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from panemog.eye_voice import claude_voice_enabled, ensure_claude_voice_enabled
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "settings.json"
+            p.write_text(json.dumps({"model": "opus", "voice": {"enabled": False, "mode": "hold"}}))
+            self.assertFalse(claude_voice_enabled(p))
+            self.assertTrue(ensure_claude_voice_enabled(p))
+            data = json.loads(p.read_text())
+            self.assertEqual(data["model"], "opus")
+            self.assertTrue(claude_voice_enabled(p))
+            p.write_text("{not json")
+            self.assertFalse(ensure_claude_voice_enabled(p))
+            self.assertEqual(p.read_text(), "{not json")
 
 
 if __name__ == "__main__":
