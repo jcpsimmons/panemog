@@ -675,6 +675,11 @@ def save_pet_eye_config(
     return path
 
 
+def eye_is_calibrated(eye_cfg: dict[str, Any]) -> bool:
+    """True when the config holds any fitted gaze calibration."""
+    return bool(eye_cfg.get("cal_model") or eye_cfg.get("cal_affine") or eye_cfg.get("cal_anchors"))
+
+
 class OneEuroFilter:
     """Adaptive low-pass filter: steady at fixation, responsive on fast saccades."""
 
@@ -2766,6 +2771,23 @@ def evaluate_pursuit_path(
     return (float(pts[-1][1]), float(pts[-1][2]))
 
 
+_BIG_DIGITS: dict[int, tuple[str, ...]] = {
+    3: ("█████", "    █", " ████", "    █", "█████"),
+    2: ("█████", "    █", "█████", "█    ", "█████"),
+    1: ("  █  ", " ██  ", "  █  ", "  █  ", " ███ "),
+}
+
+PURSUIT_INTRO_LINES: tuple[str, ...] = (
+    "EYE CALIBRATION  ·  ABOUT 25 SECONDS",
+    "",
+    "A dot will glide around the screen for 20 seconds.",
+    "Follow it with your EYES. Keep your head still.",
+    "Sit how you normally sit. Blinking is fine.",
+    "",
+    "SPACE / ENTER  start now      Esc  cancel",
+)
+
+
 def render_pursuit_frame(
     cols: int,
     rows: int,
@@ -2777,8 +2799,14 @@ def render_pursuit_frame(
     status: str = "",
     done: bool = False,
     disclaimer: str = EYE_CALIBRATION_DISCLAIMER,
+    intro: Sequence[str] = (),
+    countdown: int | None = None,
 ) -> str:
-    """Render one fullscreen pitch-black Zellij frame with a glowing smooth-pursuit target."""
+    """Render one fullscreen pitch-black Zellij frame with a glowing smooth-pursuit target.
+
+    ``intro`` lines are drawn centered above the resting orb (pre-roll explanation);
+    ``countdown`` draws a large 3-2-1 digit above it.
+    """
     w = max(20, int(cols))
     h = max(10, int(rows))
     prog = _clamp(float(progress), 0.0, 1.0)
@@ -2834,7 +2862,26 @@ def render_pursuit_frame(
         if cy < usable_bot:
             _put(cy + 1, cx, "·", halo_style)
     _put(cy, cx, "◉", core_style)
-    if not done and w >= 24 and usable_h >= 4:
+    pre_roll = bool(intro) or countdown is not None
+    if intro:
+        lines = list(intro)
+        first = max(usable_top, cy - 3 - len(lines))
+        for i, line in enumerate(lines):
+            style = (
+                f"{black_bg}\x1b[1;38;2;0;245;255m"
+                if i == 0
+                else f"{black_bg}\x1b[38;2;225;225;235m"
+            )
+            _put_center(first + i, line, style)
+    if countdown is not None:
+        digit = _BIG_DIGITS.get(int(countdown))
+        if digit and usable_h >= 10:
+            top = max(usable_top, cy - 2 - len(digit))
+            for i, line in enumerate(digit):
+                _put_center(top + i, line, f"{black_bg}\x1b[1;38;2;255;62;181m")
+        else:
+            _put_center(max(usable_top, cy - 2), str(int(countdown)), f"{black_bg}\x1b[1;38;2;255;62;181m")
+    if not done and not pre_roll and w >= 24 and usable_h >= 4:
         cue = "FOLLOW ME WITH YOUR EYES"[: max(1, w - 2)]
         cue_row = cy + 2 if (cy + 2) <= usable_bot else max(usable_top, cy - 2)
         cue_col = max(2, min(w - len(cue), cx - len(cue) // 2))
@@ -2987,7 +3034,8 @@ def run_eye_pursuit_calibration_tui(
     *,
     is_daemon_running_fn: Callable[[str], bool] | None = None,
     base_dir: Path | str | None = None,
-    settle_seconds: float = 1.5,
+    settle_seconds: float = 8.0,
+    countdown_seconds: float = 3.0,
     pursuit_seconds: float = 20.0,
     hold_done_seconds: float = 0.65,
     lag_seconds: float = 0.10,
@@ -3025,6 +3073,8 @@ def run_eye_pursuit_calibration_tui(
         status: str,
         *,
         done: bool = False,
+        intro: Sequence[str] = (),
+        countdown: int | None = None,
     ) -> None:
         tsize = shutil.get_terminal_size(fallback=(100, 32))
         frame = render_pursuit_frame(
@@ -3036,6 +3086,8 @@ def run_eye_pursuit_calibration_tui(
             trail=trail,
             status=status,
             done=done,
+            intro=intro,
+            countdown=countdown,
         )
         if frame == last_frame[0]:
             return
@@ -3082,18 +3134,25 @@ def run_eye_pursuit_calibration_tui(
         flip_y = bool(eye_cfg.get("flip_y", False))
         waypoints = build_smooth_pursuit_waypoints()
 
+        # Pre-roll: explain what is about to happen, then a 3-2-1 countdown on the resting dot.
+        cd_len = max(0.0, min(float(countdown_seconds), max(0.0, settle_seconds)))
         settle_end = now_fn() + max(0.0, settle_seconds)
         while True:
             rem = settle_end - now_fn()
             if rem <= 0:
                 break
-            _draw(0.0, 0.5, 0.5, (), f"LOOK AT THE ORB  •  STARTING IN {rem:.1f}s")
+            if rem > cd_len:
+                _draw(0.0, 0.5, 0.5, (), "GET READY", intro=PURSUIT_INTRO_LINES)
+            else:
+                n = max(1, math.ceil(rem))
+                _draw(0.0, 0.5, 0.5, (), f"LOOK AT THE DOT  •  IT STARTS MOVING IN {n}", countdown=n)
             if stdin_fd is not None and sleep_fn is None:
                 key = _poll_tui_key(stdin_fd, min(0.05, rem))
                 if key == "cancel":
                     return 1
-                if key == "skip":
-                    break
+                if key == "skip" and rem > cd_len:
+                    # Skip the explanation, never the countdown (eyes need to land on the dot).
+                    settle_end = now_fn() + cd_len
             else:
                 wait_fn(min(0.05, rem))
 

@@ -1492,6 +1492,18 @@ class TestPetEyeCLI(unittest.TestCase):
         done_frame = render_pursuit_frame(100, 30, progress=1.0, done=True)
         self.assertNotIn("FOLLOW ME WITH YOUR EYES", done_frame)
 
+        # Pre-roll explains the run, then counts down on the resting dot.
+        from panemog.pet_eye import PURSUIT_INTRO_LINES, eye_is_calibrated
+
+        intro_frame = render_pursuit_frame(100, 30, intro=PURSUIT_INTRO_LINES, status="GET READY")
+        self.assertIn("Keep your head still", intro_frame)
+        self.assertNotIn("FOLLOW ME WITH YOUR EYES", intro_frame)
+        cd_frame = render_pursuit_frame(100, 30, countdown=3, status="IT STARTS MOVING IN 3")
+        self.assertIn("█████", cd_frame)
+        self.assertIn("IT STARTS MOVING IN 3", cd_frame)
+        self.assertFalse(eye_is_calibrated({"cal_model": None, "cal_affine": None, "cal_anchors": []}))
+        self.assertTrue(eye_is_calibrated({"cal_model": {"w": [1.0]}}))
+
         # 3. Topbar line renders hotkey strip cleanly without wrapping
         wide = render_eye_topbar_line(120, mode="focus", rec=True, engine="sota")
         self.assertIn("EYE FOCUS", wide)

@@ -64,6 +64,7 @@ from panemog.pet_quips import (
     total_quip_count,
 )
 from panemog.pet_eye import (
+    eye_is_calibrated,
     EYE_CALIBRATION_DISCLAIMER,
     EYE_MODES,
     EXPORT_FORMATS,
@@ -2489,7 +2490,6 @@ def _handle_pet_eye(
             if not res.get("ok"):
                 return 1
             eye_cfg = load_pet_eye_config(session)
-            print("Next: press Cmd+R once eye gaze is up for the ~30 s calibration.")
 
         eye_cfg["mode"] = new_mode
         if new_mode != "off":
@@ -2517,12 +2517,37 @@ def _handle_pet_eye(
             save_pet_enabled(session, True, cfg=cfg)
             started = ensure_pet_daemon(session, config_path=config_override, cfg=cfg)
 
+        auto_cal = (
+            new_mode != "off"
+            and not use_json
+            and sys.stdout.isatty()
+            and not getattr(args, "no_calibrate", False)
+            and not eye_is_calibrated(eye_cfg)
+        )
         if use_json:
             print(json.dumps({"ok": True, "session": session, "mode": new_mode, "eye": eye_cfg, "started_pet": started}, indent=2))
         else:
             rec_note = " + recording" if (new_mode != "off" and eye_cfg["record"]) else ""
             hint_note = " (Cmd+R recalibrate, Cmd+E stop)" if new_mode != "off" else ""
             print(f"CyberPet eye tracking ({session}) -> {new_mode}{rec_note}{hint_note}")
+        if auto_cal:
+            # Uncalibrated gaze is ~5 cm off; open the ~30 s calibration first.
+            print("Not calibrated yet: opening the ~30 s calibration. Follow the dot with your eyes.")
+            mog_bin = shutil.which("mog")
+            cal_cmd = [mog_bin] if mog_bin else [sys.executable, "-m", "panemog"]
+            cal_cmd.extend(["pet", "eye", "calibrate", "--if-active", "-s", session])
+            if config_override:
+                cal_cmd.extend(["--config", str(config_override)])
+            try:
+                subprocess.Popen(
+                    cal_cmd,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+            except OSError:
+                print("Could not open calibration; press Cmd+R to run it.")
         return 0
 
     msg = (
@@ -3088,6 +3113,7 @@ def configure_pet_parser(parser: argparse.ArgumentParser) -> argparse.ArgumentPa
     parser.add_argument("--flip-y", action="store_true", help="Flip vertical camera gaze axis")
     parser.add_argument("--width", type=int, default=1920, help="Export canvas width (default: 1920)")
     parser.add_argument("--height", type=int, default=1080, help="Export canvas height (default: 1080)")
+    parser.add_argument("--no-calibrate", action="store_true", help="Skip the automatic first-run eye calibration")
     parser.add_argument("--tui", action="store_true", help="Run fullscreen black calibration TUI in current terminal")
     parser.add_argument("--static", action="store_true", help="Use static multi-point X calibration instead of smooth pursuit")
     parser.add_argument("--no-tui", action="store_true", help="Queue calibration without opening a Zellij calibration pane")
