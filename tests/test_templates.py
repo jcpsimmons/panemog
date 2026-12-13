@@ -408,6 +408,18 @@ class RenderTemplateKdlTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     render_template_kdl(bad_spec, cfg, session_name="test")
 
+    def test_mousebinds_disables_border_drag_by_default(self) -> None:
+        cfg = load_config(Path("/nonexistent/panemog-config.toml"))
+        spec = {"name": "drag-check", "rows": [["agy", "claude"]]}
+        kdl = render_template_kdl(spec, cfg, session_name="drag-check", script_bin="/usr/local/bin/mog")
+        self.assertIn("mousebinds {", kdl)
+        self.assertIn('bind "Left" on="frame" { FocusPane; }', kdl)
+        self.assertIn('bind "Ctrl Left" on="frame" { Ignore; }', kdl)
+
+        cfg["mouse"]["drag_resize"] = True
+        kdl_enabled = render_template_kdl(spec, cfg, session_name="drag-check", script_bin="/usr/local/bin/mog")
+        self.assertNotIn("mousebinds", kdl_enabled)
+
 
 class LaunchAndCliTests(unittest.TestCase):
     def test_launch_template_dry_run_and_missing(self) -> None:

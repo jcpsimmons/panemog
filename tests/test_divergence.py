@@ -369,6 +369,19 @@ class DivergenceCoreTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn('tab name="live-1" focus=true', buf.getvalue())
         self.assertIn('tab name="tree"', buf.getvalue())
+        self.assertIn("mousebinds {", kdl)
+        self.assertIn('bind "Left" on="frame" { FocusPane; }', kdl)
+        self.assertIn('bind "Ctrl Left" on="frame" { Ignore; }', kdl)
+
+        kdl_drag = generate_diverge_layout_kdl(
+            "diverge",
+            "run-abc",
+            "agy",
+            "/tmp",
+            "/usr/local/bin/mog",
+            cfg={"mouse": {"drag_resize": True}},
+        )
+        self.assertNotIn("mousebinds", kdl_drag)
 
     def test_resolve_panemog_argv_and_agy_stop_hook_camel_case_transcript(self) -> None:
         resolved = resolve_panemog_argv("/nonexistent/__main__.py", "diverge", "_on-stop")

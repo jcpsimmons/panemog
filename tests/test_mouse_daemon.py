@@ -82,6 +82,7 @@ class MouseConfigTests(unittest.TestCase):
             "wispr_db_path": DEFAULT_WISPR_DB_PATH,
             "middle_click_zoom": True,
             "shift_right_click_clone": True,
+            "drag_resize": False,
         }
         self.assertEqual(DEFAULT_CONFIG["mouse"], expected)
         parsed = tomllib.loads(DEFAULT_CONFIG_TOML)

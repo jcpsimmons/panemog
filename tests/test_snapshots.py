@@ -450,6 +450,24 @@ class BuildRestoreKdlTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_restore_kdl({"session": "empty", "rows": [], "panes": []}, cfg)
 
+    def test_build_restore_kdl_mousebinds_disables_border_drag_by_default(self) -> None:
+        cfg = _cfg()
+        snap = {
+            "session": "restore-drag",
+            "panes": [
+                {"pane_id": "1", "agent": "claude", "cwd": "/tmp/a", "pane_x": 0, "pane_y": 0},
+                {"pane_id": "2", "agent": "codex", "cwd": "/tmp/b", "pane_x": 80, "pane_y": 0},
+            ],
+        }
+        kdl = build_restore_kdl(snap, cfg, resume_sessions=False)
+        self.assertIn("mousebinds {", kdl)
+        self.assertIn('bind "Left" on="frame" { FocusPane; }', kdl)
+        self.assertIn('bind "Ctrl Left" on="frame" { Ignore; }', kdl)
+
+        cfg["mouse"]["drag_resize"] = True
+        kdl_enabled = build_restore_kdl(snap, cfg, resume_sessions=False)
+        self.assertNotIn("mousebinds", kdl_enabled)
+
 
 class CmdSaveAndRestoreTests(unittest.TestCase):
     def test_cmd_save_dry_run_save_json_list_and_empty_error(self) -> None:

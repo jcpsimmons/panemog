@@ -22,7 +22,11 @@ from typing import Any
 from panemog.agent_context import inject_command_context
 from panemog.config import get_agent_config, load_config
 from panemog.harnesses import get_harness_spec, uses_generic_watcher
-from panemog.layout import generate_balance_layout_kdl, kdl_escape
+from panemog.layout import (
+    generate_balance_layout_kdl,
+    kdl_escape,
+    render_layout_mousebinds_kdl,
+)
 from panemog.state import (
     load_pane_state,
     log,
@@ -683,6 +687,7 @@ def generate_diverge_layout_kdl(
     panemog_bin: str,
     *,
     config_override: str | None = None,
+    cfg: dict[str, Any] | None = None,
 ) -> str:
     """Build a 2-tab Zellij KDL layout: ``live-1`` (root pane) and ``tree`` (zoom TUI)."""
     root_args = [
@@ -724,6 +729,10 @@ def generate_diverge_layout_kdl(
         "    }",
         "}",
     ]
+    mousebinds_lines = render_layout_mousebinds_kdl(cfg)
+    if mousebinds_lines:
+        lines.append("")
+        lines.extend(mousebinds_lines)
     return "\n".join(lines) + "\n"
 
 
@@ -2047,6 +2056,7 @@ def _cmd_start(args: argparse.Namespace, *, panemog_bin: str) -> int:
         cwd,
         panemog_bin,
         config_override=getattr(args, "config", None),
+        cfg=cfg,
     )
     if getattr(args, "dry_run", False):
         sys.stdout.write(kdl)
