@@ -3,11 +3,31 @@
 from __future__ import annotations
 
 import math
+import re
 import shlex
 from pathlib import Path
 from typing import Any
 
 from panemog.config import format_pane_title, get_agent_config
+
+_PANE_VALUE_FLAGS = frozenset({
+    "--agent",
+    "--slot",
+    "--cwd",
+    "--frame-style",
+    "--config",
+    "--resume",
+    "--attach",
+    "--title",
+})
+_PANE_BOOL_FLAGS = frozenset({"--no-agent-context"})
+_PANE_FLAG_RE = re.compile(
+    r"(?:^|\s)("
+    + "|".join(re.escape(f) for f in sorted(_PANE_VALUE_FLAGS | _PANE_BOOL_FLAGS))
+    + r")(?=\s|$)"
+)
+_PANE_SUBCMD_RE = re.compile(r"\s_pane(?=\s|$)")
+_REJOIN_VALUE_FLAGS = frozenset({"--cwd", "--title", "--config"})
 
 
 def kdl_escape(value: str) -> str:
@@ -35,37 +55,79 @@ def render_layout_mousebinds_kdl(cfg: dict[str, Any] | None = None) -> list[str]
     ]
 
 
+def _parse_pane_invocation(raw: str, match: re.Match[str]) -> tuple[str, list[str]] | None:
+    """Parse a Zellij ``panemog _pane ...`` command line without mangling flag values."""
+    prefix = raw[: match.start()].strip()
+    suffix = raw[match.end() :]
+    try:
+        prefix_parts = shlex.split(prefix)
+    except ValueError:
+        prefix_parts = prefix.split()
+    if not prefix_parts:
+        return None
+    cmd = prefix_parts[0]
+    args = [*prefix_parts[1:], "_pane"]
+
+    matches = list(_PANE_FLAG_RE.finditer(suffix))
+    if not matches:
+        args.extend(suffix.split())
+        return cmd, args
+
+    leading = suffix[: matches[0].start()].strip()
+    if leading:
+        args.extend(leading.split())
+
+    for idx, m in enumerate(matches):
+        flag = m.group(1)
+        val_end = matches[idx + 1].start() if idx + 1 < len(matches) else len(suffix)
+        segment = suffix[m.end() : val_end]
+        if flag in _PANE_BOOL_FLAGS:
+            args.append(flag)
+            extra = segment.strip()
+            if extra:
+                args.extend(extra.split())
+            continue
+        val = segment[1:] if segment.startswith(" ") else segment
+        args.extend([flag, val])
+    return cmd, args
+
+
 def parse_terminal_command(
     terminal_command: str | None,
 ) -> tuple[str, list[str]] | None:
     """Parse Zellij's ``terminal_command`` string into ``(command, args)``.
 
     Returns ``None`` for default-shell panes (where ``terminal_command`` is empty
-    or ``None``). Preserves spaces in ``--cwd`` values emitted by ``panemog _pane``.
+    or ``None``). Preserves spaces, quotes, and unicode in ``_pane`` flag values
+    (such as ``--cwd``, ``--title``, and ``--config``) emitted by ``panemog _pane``.
     """
     if not terminal_command or not terminal_command.strip():
         return None
     raw = terminal_command.strip()
+    pane_match = _PANE_SUBCMD_RE.search(raw)
+    if pane_match is not None:
+        return _parse_pane_invocation(raw, pane_match)
+
     try:
         parts = shlex.split(raw)
     except ValueError:
         parts = raw.split()
     if not parts:
         return None
-    # Rejoin `--cwd <path with spaces>` when followed by another `--flag` or EOL.
+    # Rejoin multi-word values for known flags when followed by another `--flag` or EOL.
     merged: list[str] = []
     i = 0
     while i < len(parts):
         tok = parts[i]
-        if tok == "--cwd" and i + 1 < len(parts):
+        if tok in _REJOIN_VALUE_FLAGS and i + 1 < len(parts):
             merged.append(tok)
             i += 1
-            cwd_parts = [parts[i]]
+            val_parts = [parts[i]]
             i += 1
             while i < len(parts) and not parts[i].startswith("--"):
-                cwd_parts.append(parts[i])
+                val_parts.append(parts[i])
                 i += 1
-            merged.append(" ".join(cwd_parts))
+            merged.append(" ".join(val_parts))
         else:
             merged.append(tok)
             i += 1

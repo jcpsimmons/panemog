@@ -71,6 +71,72 @@ class BalanceLayoutTests(unittest.TestCase):
                 ],
             ),
         )
+        self.assertEqual(
+            parse_terminal_command(
+                "/Users/x/.local/bin/mog _pane --agent agy --slot 7 --cwd /Users/x --resume abc-123 --title xdm automation ⑂"
+            ),
+            (
+                "/Users/x/.local/bin/mog",
+                [
+                    "_pane",
+                    "--agent",
+                    "agy",
+                    "--slot",
+                    "7",
+                    "--cwd",
+                    "/Users/x",
+                    "--resume",
+                    "abc-123",
+                    "--title",
+                    "xdm automation ⑂",
+                ],
+            ),
+        )
+        self.assertEqual(
+            parse_terminal_command(
+                '/Users/x/.local/bin/mog _pane --agent claude --slot 3 --cwd /tmp/My Project --no-agent-context --attach def-456 --title fix "user\'s" bug ⑂ --config /tmp/my cfg/config.toml'
+            ),
+            (
+                "/Users/x/.local/bin/mog",
+                [
+                    "_pane",
+                    "--agent",
+                    "claude",
+                    "--slot",
+                    "3",
+                    "--cwd",
+                    "/tmp/My Project",
+                    "--no-agent-context",
+                    "--attach",
+                    "def-456",
+                    "--title",
+                    'fix "user\'s" bug ⑂',
+                    "--config",
+                    "/tmp/my cfg/config.toml",
+                ],
+            ),
+        )
+        self.assertEqual(
+            parse_terminal_command(
+                "/usr/local/bin/mog _pane --agent agy --slot 2 --cwd /tmp/app --title  --config /tmp/c.toml"
+            ),
+            (
+                "/usr/local/bin/mog",
+                [
+                    "_pane",
+                    "--agent",
+                    "agy",
+                    "--slot",
+                    "2",
+                    "--cwd",
+                    "/tmp/app",
+                    "--title",
+                    "",
+                    "--config",
+                    "/tmp/c.toml",
+                ],
+            ),
+        )
 
     def test_generate_kdl_five_panes_with_mixed_commands(self) -> None:
         kdl = generate_balance_layout_kdl(
@@ -326,6 +392,48 @@ class BalanceCliTests(unittest.TestCase):
         mock_override.assert_not_called()
         self.assertIn('split_direction="horizontal"', buf.getvalue())
         self.assertNotIn('split_direction="vertical"', buf.getvalue())
+
+    def test_cmd_balance_preserves_multiword_fork_title_in_kdl(self) -> None:
+        panes_with_fork = list(self.SAMPLE_PANES) + [
+            {
+                "id": 8,
+                "is_plugin": False,
+                "is_floating": False,
+                "is_suppressed": False,
+                "is_focused": False,
+                "is_selectable": True,
+                "plugin_url": None,
+                "terminal_command": (
+                    "/usr/local/bin/mog _pane --agent agy --slot 7 --cwd /Users/simsies "
+                    "--resume a8dad6bd --title xdm automation ⑂"
+                ),
+                "pane_x": 160,
+                "pane_y": 60,
+                "pane_rows": 20,
+                "tab_id": 0,
+            }
+        ]
+        buf = io.StringIO()
+        with (
+            patch("panemog.cli.check_zellij", return_value=("/usr/bin/zellij", "zellij 0.46.1")),
+            patch("panemog.cli.current_tab_info", return_value={"tab_id": 0, "position": 0}),
+            patch("panemog.cli.list_panes", return_value=panes_with_fork),
+            patch("panemog.cli.override_layout", return_value=(True, "")) as mock_override,
+            patch("panemog.cli.close_pane") as mock_close,
+            patch("panemog.cli.focus_pane_id"),
+            redirect_stdout(buf),
+        ):
+            rc = main(["balance", "-s", "panemog"])
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(buf.getvalue().strip(), "Balanced 6 panes -> 3 + 3")
+        kdl = mock_override.call_args.args[1]
+        self.assertIn(
+            'args "_pane" "--agent" "agy" "--slot" "7" "--cwd" "/Users/simsies" '
+            '"--resume" "a8dad6bd" "--title" "xdm automation ⑂"',
+            kdl,
+        )
+        mock_close.assert_not_called()
 
     def test_cmd_balance_no_panes_returns_error(self) -> None:
         err = io.StringIO()

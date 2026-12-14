@@ -1,4 +1,4 @@
-"""Open a second pane when a session forks, so both conversations stay visible.
+"""Open a second pane when a session forks, halving the source pane so both stay visible.
 
 - Claude ``/fork`` copies the conversation into a *background* session and keeps the
   original in this pane. Its SessionStart hook (``source: "fork"``) runs from Claude's
@@ -10,8 +10,9 @@
   ``/fork`` to its history file, which the agy watcher tails); the new pane resumes the
   original conversation.
 
-The eye daemon re-reads pane geometry and agent badges every 0.35 s, so a new pane (and
-the ``mog balance`` that follows) needs nothing extra for gaze/voice targeting.
+The fork pane splits the source pane directly along its longer visual axis (leaving the
+rest of the grid untouched) and restores focus afterward. The eye daemon re-reads pane
+geometry and agent badges every 0.35 s, so gaze/voice targeting follows automatically.
 """
 
 from __future__ import annotations
@@ -26,7 +27,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-from panemog.state import load_pane_state, log, pane_state_path, save_pane_state, state_dir
+from panemog.state import (
+    load_pane_state,
+    log,
+    normalize_pane_id,
+    pane_state_path,
+    save_pane_state,
+    state_dir,
+)
 
 _BG_PARENT_RE = re.compile(r"\bbg-spare\b|\s--bg(?:\s|$)|\bbg-session\b")
 _REGISTRY_MAX = 64
@@ -201,11 +209,35 @@ def fork_title(title: str) -> str:
     return t if t.endswith(" ⑂") else f"{t} ⑂"
 
 
-def cmd_fork_pane(args: argparse.Namespace, *, panemog_bin: str, balance_fn: Any) -> int:
-    """``mog _fork-pane``: open a pane resuming ``--resume`` next to ``--source-pane``."""
+_CELL_ASPECT_RATIO = 2.2
+
+
+def _term_pane_id(pane_id: str) -> str:
+    norm = normalize_pane_id(pane_id)
+    return f"terminal_{norm}" if norm else ""
+
+
+def pick_fork_split_direction(cfg: dict[str, Any], pane_info: dict[str, Any] | None) -> str:
+    """Pick ``'right'`` or ``'down'`` to halve ``pane_info`` along its longer visual axis."""
+    pref = str((cfg.get("forks") or {}).get("split_direction") or "auto").strip().lower()
+    if pref in ("right", "down"):
+        return pref
+    if pane_info:
+        try:
+            cols = int(pane_info.get("pane_columns") or 0)
+            rows = int(pane_info.get("pane_rows") or 0)
+        except (TypeError, ValueError):
+            cols, rows = 0, 0
+        if cols > 0 and rows > 0:
+            return "right" if cols >= rows * _CELL_ASPECT_RATIO else "down"
+    return "right"
+
+
+def cmd_fork_pane(args: argparse.Namespace, *, panemog_bin: str, balance_fn: Any = None) -> int:
+    """``mog _fork-pane``: halve ``--source-pane`` and open a pane resuming ``--resume``."""
     from panemog.adder import _count_active_tiled_panes
     from panemog.config import format_pane_title, get_agent_config, load_config
-    from panemog.zellij import focus_pane_id, new_pane
+    from panemog.zellij import focus_pane_id, list_panes, new_pane
 
     cfg = load_config(getattr(args, "config", None))
     if getattr(args, "transcript", None) and not args.source_pane:
@@ -234,27 +266,69 @@ def cmd_fork_pane(args: argparse.Namespace, *, panemog_bin: str, balance_fn: Any
         cmd += ["--config", str(args.config)]
     label = str(get_agent_config(cfg, agent).get("label") or agent)
     name = format_pane_title(cfg, agent, "idle", title or f"{label} · {slot}")
-    ok, pane_or_err = new_pane(session, cmd, cwd=args.cwd, name=name)
+
+    norm_src = normalize_pane_id(args.source_pane)
+    src_term_id = _term_pane_id(args.source_pane)
+    try:
+        panes = list_panes(session) or []
+    except Exception:
+        panes = []
+    src_info = next(
+        (
+            p
+            for p in panes
+            if not p.get("is_plugin")
+            and normalize_pane_id(p.get("id", "")) == norm_src
+            and norm_src
+        ),
+        None,
+    )
+    prev_focused_norm = next(
+        (
+            normalize_pane_id(p.get("id", ""))
+            for p in panes
+            if not p.get("is_plugin") and p.get("is_focused") and p.get("id") is not None
+        ),
+        "",
+    )
+    direction = pick_fork_split_direction(cfg, src_info)
+
+    switched_focus = False
+    if src_term_id and not (src_info and src_info.get("is_focused")):
+        try:
+            switched_focus = bool(focus_pane_id(session, src_term_id))
+        except Exception:
+            switched_focus = False
+
+    ok, pane_or_err = new_pane(session, cmd, cwd=args.cwd, name=name, direction=direction)
     if not ok:
+        if switched_focus and prev_focused_norm and prev_focused_norm != norm_src:
+            try:
+                focus_pane_id(session, f"terminal_{prev_focused_norm}")
+            except Exception:
+                pass
         log(f"[{session}:{args.source_pane}] fork pane failed: {pane_or_err}")
         return 1
-    log(f"[{session}:{args.source_pane}] {agent} fork pane {pane_or_err} <- {args.resume[:8]}")
+    log(f"[{session}:{args.source_pane}] {agent} fork pane {pane_or_err} ({direction}) <- {args.resume[:8]}")
     try:
         from panemog.atari_sfx import play_cue
 
         play_cue("pane_add", cfg)
     except Exception:
         pass
-    try:
-        balance_fn(argparse.Namespace(session=session, rows=None, cols=None, dry_run=False, config=getattr(args, "config", None)))
-    except Exception as exc:
-        log(f"[{session}] fork pane balance failed: {exc!r}")
-    # Keep typing where you were: the fork pane opens beside you, focus stays put.
+    if balance_fn is not None and bool((cfg.get("forks") or {}).get("rebalance", False)):
+        try:
+            balance_fn(argparse.Namespace(session=session, rows=None, cols=None, dry_run=False, config=getattr(args, "config", None)))
+        except Exception as exc:
+            log(f"[{session}] fork pane balance failed: {exc!r}")
+    # Keep typing where you were: the fork pane halves the source pane, focus stays put.
     time.sleep(0.15)
-    try:
-        focus_pane_id(session, args.source_pane)
-    except Exception:
-        pass
+    restore_id = f"terminal_{prev_focused_norm}" if prev_focused_norm else src_term_id
+    if restore_id:
+        try:
+            focus_pane_id(session, restore_id)
+        except Exception:
+            pass
     return 0
 
 

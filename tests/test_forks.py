@@ -145,30 +145,97 @@ class TestAgyFork(ForkTestBase):
         self.assertEqual(forks.fork_title("○ new session"), "fork")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestForkPaneHelper(ForkTestBase):
-    def test_helper_waits_for_transcript_then_opens_beside_source(self) -> None:
+    def test_pick_fork_split_direction(self) -> None:
+        pick = forks.pick_fork_split_direction
+        self.assertEqual(pick({}, {"pane_columns": 127, "pane_rows": 41}), "right")
+        self.assertEqual(pick({}, {"pane_columns": 85, "pane_rows": 41}), "down")
+        self.assertEqual(pick({}, {"pane_columns": 85, "pane_rows": 20}), "right")
+        self.assertEqual(pick({}, None), "right")
+        self.assertEqual(pick({"forks": {"split_direction": "right"}}, {"pane_columns": 85, "pane_rows": 41}), "right")
+        self.assertEqual(pick({"forks": {"split_direction": "down"}}, {"pane_columns": 200, "pane_rows": 41}), "down")
+
+    def test_helper_waits_for_transcript_then_halves_source_pane(self) -> None:
         import argparse
 
         self._pane("4", "claude", "orig-sid", title="send hi")
         calls = iter([[], [], ["orig-sid"]])
+        live_panes = [
+            {"id": 4, "is_plugin": False, "is_focused": True, "pane_columns": 85, "pane_rows": 41},
+        ]
         with (
             mock.patch.object(forks, "fork_source_ids", side_effect=lambda *_a: next(calls)),
             mock.patch.object(forks.time, "sleep"),
+            mock.patch("panemog.zellij.list_panes", return_value=live_panes),
             mock.patch("panemog.zellij.new_pane", return_value=(True, "terminal_9")) as np,
             mock.patch("panemog.zellij.focus_pane_id") as focus,
             mock.patch("panemog.adder._count_active_tiled_panes", return_value=2),
+            mock.patch("panemog.config.load_config", return_value={}),
         ):
             bal = mock.Mock()
             args = argparse.Namespace(session="", source_pane="", agent="claude", resume="copy-sid",
                                       cwd="", title="", transcript="/t.jsonl", config=None)
             self.assertEqual(forks.cmd_fork_pane(args, panemog_bin="mog", balance_fn=bal), 0)
         self.assertEqual(np.call_args.args[0], "grid")
+        self.assertEqual(np.call_args.kwargs["direction"], "down")
         cmd = np.call_args.args[1]
         self.assertEqual(cmd[cmd.index("--attach") + 1], "copy-sid")
         self.assertEqual(cmd[cmd.index("--title") + 1], "send hi ⑂")
+        bal.assert_not_called()
+        focus.assert_called_once_with("grid", "terminal_4")
+
+    def test_helper_focuses_unfocused_source_pane_before_split_then_restores_focus(self) -> None:
+        import argparse
+
+        live_panes = [
+            {"id": 2, "is_plugin": False, "is_focused": True, "pane_columns": 169, "pane_rows": 42},
+            {"id": 4, "is_plugin": False, "is_focused": False, "pane_columns": 127, "pane_rows": 41},
+        ]
+        events: list[tuple[str, str]] = []
+
+        def fake_focus(_session: str, pane_id: str) -> bool:
+            events.append(("focus", pane_id))
+            return True
+
+        def fake_new_pane(_session: str, _cmd: list[str], **kwargs: object) -> tuple[bool, str]:
+            events.append(("new_pane", str(kwargs.get("direction"))))
+            return True, "terminal_9"
+
+        with (
+            mock.patch.object(forks.time, "sleep"),
+            mock.patch("panemog.zellij.list_panes", return_value=live_panes),
+            mock.patch("panemog.zellij.new_pane", side_effect=fake_new_pane),
+            mock.patch("panemog.zellij.focus_pane_id", side_effect=fake_focus),
+            mock.patch("panemog.adder._count_active_tiled_panes", return_value=4),
+            mock.patch("panemog.config.load_config", return_value={}),
+        ):
+            bal = mock.Mock()
+            args = argparse.Namespace(session="grid", source_pane="4", agent="agy", resume="conv-1",
+                                      cwd="/tmp/app", title="work", transcript="", config=None)
+            self.assertEqual(forks.cmd_fork_pane(args, panemog_bin="mog", balance_fn=bal), 0)
+        self.assertEqual(events, [("focus", "terminal_4"), ("new_pane", "right"), ("focus", "terminal_2")])
+        bal.assert_not_called()
+
+    def test_helper_rebalances_only_when_configured(self) -> None:
+        import argparse
+
+        live_panes = [
+            {"id": 4, "is_plugin": False, "is_focused": True, "pane_columns": 85, "pane_rows": 41},
+        ]
+        with (
+            mock.patch.object(forks.time, "sleep"),
+            mock.patch("panemog.zellij.list_panes", return_value=live_panes),
+            mock.patch("panemog.zellij.new_pane", return_value=(True, "terminal_9")),
+            mock.patch("panemog.zellij.focus_pane_id"),
+            mock.patch("panemog.adder._count_active_tiled_panes", return_value=2),
+            mock.patch("panemog.config.load_config", return_value={"forks": {"rebalance": True}}),
+        ):
+            bal = mock.Mock()
+            args = argparse.Namespace(session="grid", source_pane="4", agent="agy", resume="conv-1",
+                                      cwd="/tmp/app", title="work", transcript="", config=None)
+            self.assertEqual(forks.cmd_fork_pane(args, panemog_bin="mog", balance_fn=bal), 0)
         bal.assert_called_once()
-        focus.assert_called_once_with("grid", "4")
+
+
+if __name__ == "__main__":
+    unittest.main()
