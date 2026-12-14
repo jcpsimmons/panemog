@@ -149,11 +149,12 @@ class TestForkPaneHelper(ForkTestBase):
     def test_pick_fork_split_direction(self) -> None:
         pick = forks.pick_fork_split_direction
         self.assertEqual(pick({}, {"pane_columns": 127, "pane_rows": 41}), "right")
-        self.assertEqual(pick({}, {"pane_columns": 85, "pane_rows": 41}), "down")
+        self.assertEqual(pick({}, {"pane_columns": 85, "pane_rows": 41}), "right")
         self.assertEqual(pick({}, {"pane_columns": 85, "pane_rows": 20}), "right")
         self.assertEqual(pick({}, None), "right")
-        self.assertEqual(pick({"forks": {"split_direction": "right"}}, {"pane_columns": 85, "pane_rows": 41}), "right")
         self.assertEqual(pick({"forks": {"split_direction": "down"}}, {"pane_columns": 200, "pane_rows": 41}), "down")
+        self.assertEqual(pick({"forks": {"split_direction": "auto"}}, {"pane_columns": 85, "pane_rows": 41}), "down")
+        self.assertEqual(pick({"forks": {"split_direction": "auto"}}, {"pane_columns": 127, "pane_rows": 41}), "right")
 
     def test_helper_waits_for_transcript_then_halves_source_pane(self) -> None:
         import argparse
@@ -177,7 +178,7 @@ class TestForkPaneHelper(ForkTestBase):
                                       cwd="", title="", transcript="/t.jsonl", config=None)
             self.assertEqual(forks.cmd_fork_pane(args, panemog_bin="mog", balance_fn=bal), 0)
         self.assertEqual(np.call_args.args[0], "grid")
-        self.assertEqual(np.call_args.kwargs["direction"], "down")
+        self.assertEqual(np.call_args.kwargs["direction"], "right")
         cmd = np.call_args.args[1]
         self.assertEqual(cmd[cmd.index("--attach") + 1], "copy-sid")
         self.assertEqual(cmd[cmd.index("--title") + 1], "send hi ⑂")

@@ -10,9 +10,9 @@
   ``/fork`` to its history file, which the agy watcher tails); the new pane resumes the
   original conversation.
 
-The fork pane splits the source pane directly along its longer visual axis (leaving the
-rest of the grid untouched) and restores focus afterward. The eye daemon re-reads pane
-geometry and agent badges every 0.35 s, so gaze/voice targeting follows automatically.
+The fork pane splits the source pane vertically (side by side, leaving the rest of the
+grid untouched) and restores focus afterward. The eye daemon re-reads pane geometry and
+agent badges every 0.35 s, so gaze/voice targeting follows automatically.
 """
 
 from __future__ import annotations
@@ -218,11 +218,11 @@ def _term_pane_id(pane_id: str) -> str:
 
 
 def pick_fork_split_direction(cfg: dict[str, Any], pane_info: dict[str, Any] | None) -> str:
-    """Pick ``'right'`` or ``'down'`` to halve ``pane_info`` along its longer visual axis."""
-    pref = str((cfg.get("forks") or {}).get("split_direction") or "auto").strip().lower()
+    """Pick ``'right'`` (default, side by side) or ``'down'`` to halve ``pane_info``."""
+    pref = str((cfg.get("forks") or {}).get("split_direction") or "right").strip().lower()
     if pref in ("right", "down"):
         return pref
-    if pane_info:
+    if pref == "auto" and pane_info:
         try:
             cols = int(pane_info.get("pane_columns") or 0)
             rows = int(pane_info.get("pane_rows") or 0)
