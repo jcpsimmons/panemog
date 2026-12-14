@@ -959,6 +959,13 @@ class SetupWeztermTests(unittest.TestCase):
             # Direct render_wezterm_block checks
             snippet = render_wezterm_block("cfg", "/opt/mog")
             self.assertIn("cfg.enable_kitty_graphics = true", snippet)
+            self.assertIn("cfg.enable_kitty_keyboard = true", snippet)
+            self.assertIn('key = "Enter"', snippet)
+            self.assertIn('mods = "CTRL"', snippet)
+            self.assertIn('mods = "SHIFT"', snippet)
+            self.assertIn('SendString("\\x1b[13;5u")', snippet)
+            self.assertIn('SendString("\\x1b[13;2u")', snippet)
+            self.assertIn('SendKey({ key = "Enter", mods = "CTRL" })', snippet)
             self.assertIn("cfg.mouse_bindings", snippet)
             self.assertIn('mods = "SUPER|SHIFT"', snippet)
             for key, action in (("K", "prune"), ("Y", "split"), ("W", "crown"), ("L", "pause"), ("V", "zoom-out")):

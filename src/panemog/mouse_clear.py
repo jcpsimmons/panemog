@@ -774,6 +774,12 @@ _WEZTERM_DIV_KEYS: tuple[tuple[str, str], ...] = (
 )
 
 
+_WEZTERM_ENTER_KEYS: tuple[tuple[str, str], ...] = (
+    ("CTRL", r"\x1b[13;5u"),
+    ("SHIFT", r"\x1b[13;2u"),
+)
+
+
 def render_wezterm_block(varname: str = "config", mog_bin: str | None = None) -> str:
     """Render the managed WezTerm Lua mouse-shortcuts block."""
     var = varname.strip() or "config"
@@ -789,10 +795,31 @@ def render_wezterm_block(varname: str = "config", mog_bin: str | None = None) ->
         "--   Cmd+R             -> mog eye calibrate --if-active (when eye tracking active)",
         "--   Cmd+Shift+M       -> mog eye voice toggle (when eye tracking active)",
         "--   Cmd+Shift+K/Y/W/L/V & Cmd+WheelDown -> mog diverge actions",
+        "--   Ctrl+Enter/Shift+Enter -> CSI u passthrough inside Zellij",
         f"{var}.enable_kitty_graphics = true",
+        f"{var}.enable_kitty_keyboard = true",
         f"{var}.mouse_bindings = {var}.mouse_bindings or {{}}",
         f"{var}.keys = {var}.keys or {{}}",
-        f"table.insert({var}.keys, {{",
+    ]
+    for mods, seq in _WEZTERM_ENTER_KEYS:
+        lines.extend(
+            [
+                f"table.insert({var}.keys, {{",
+                '  key = "Enter",',
+                f'  mods = "{mods}",',
+                "  action = wezterm.action_callback(function(window, pane)",
+                '    if (pane:get_foreground_process_name() or ""):match("zellij$") then',
+                f'      window:perform_action(wezterm.action.SendString("{seq}"), pane)',
+                "    else",
+                f'      window:perform_action(wezterm.action.SendKey({{ key = "Enter", mods = "{mods}" }}), pane)',
+                "    end",
+                "  end),",
+                "})",
+            ]
+        )
+    lines.extend(
+        [
+            f"table.insert({var}.keys, {{",
         '  key = "G",',
         '  mods = "SUPER|SHIFT",',
         "  action = wezterm.action_callback(function(_window, pane)",
@@ -846,7 +873,8 @@ def render_wezterm_block(varname: str = "config", mog_bin: str | None = None) ->
         "    end",
         "  end),",
         "})",
-    ]
+        ]
+    )
     lines.extend(
         [
             f"table.insert({var}.keys, {{",
