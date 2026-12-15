@@ -7,7 +7,7 @@ Read `README.md` first. These rules sit on top of it.
 - Short CLI command is `mog`; package name, module (`src/panemog`), repo (`jcpsimmons/panemog`), alias (`panemog`), and Homebrew formula (`jcpsimmons/tap/panemog`) are `panemog`.
 - Default branch is `master`. Commit completed, verified edits locally without asking (stage only files you changed). Do not `git push` unless asked.
 - Lint: `uvx ruff check --select F --ignore F841 src tests`.
-- Tests: `env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID PYTHONPATH=src python3 -m unittest discover -s tests`.
+- Tests: `env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID PANEMOG_STATE_DIR="$(mktemp -d)" PYTHONPATH=src python3 -m unittest discover -s tests` (pytest gets a temp state dir from `tests/conftest.py`; never run tests against the real `~/.cache/panemog`, it prunes live pane state).
 - Site lives in `site/` and deploys to `https://panemog.pdl.wtf` via `vercel deploy --prod`.
 - Homebrew formula lives in `~/github/homebrew-tap/panemog.rb`.
 
