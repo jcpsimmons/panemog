@@ -4,6 +4,8 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-15
+
 ### Fixed
 - Stream privacy mode (`mog redact on`, `mog --stream`) now covers panemog's own views, not just pane headers. `mog top`, `mog status`, `mog inbox`, `mog focus`, `mog zoom`, `mog next`, `mog diff` and the `mog close` picker show `slot N · agent` instead of the task title and hide folders, branches, prompts and screen previews. Agent, status and age stay visible, and every action still reaches the real pane. Turning the mode on takes effect on the next redraw of an open view.
 - `mog diff` in stream mode shows only per-pane counts and a note to run `mog redact off`, never file names, branches or patches.
