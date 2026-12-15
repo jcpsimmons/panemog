@@ -40,9 +40,9 @@ When something looks cooked, `mog doctor --fix` checks Zellij, the hooks, and yo
 
 ## Privacy
 
-Panemog has no telemetry, no account, and no server of its own. To write pane titles, though, it sends your prompt text to a model by default. It tries OpenRouter, Vercel AI Gateway, OpenAI, and Anthropic if the matching API key is set in your environment, then the `claude` CLI if it's installed, then an offline keyword heuristic. The first request holds the first 1,000 characters of your prompt and the current folder's name. Later ones hold the newest prompt, the current title, and up to 4 earlier prompts from that pane (300 characters each). It never sends agent output or file contents.
+Panemog has no telemetry, no account, and no server of its own. To write pane titles, though, it sends your prompt text to a model by default. It tries OpenRouter, Vercel AI Gateway, OpenAI, and Anthropic if the matching API key is set in your environment, then the `claude` CLI if it's installed, then an offline keyword heuristic. The first request holds the first 1,000 characters of your prompt and the current folder's name. Later ones hold the newest prompt, the current title, and up to 4 earlier prompts from that pane (300 characters each). Agent output and files are never read for this, so they only go out if you paste them into a prompt.
 
-To keep titles fully offline, add this to `~/.config/panemog/config.toml`:
+To keep titles fully offline, change `providers` in the `[summarizer]` section that `mog init` wrote to `~/.config/panemog/config.toml`:
 
 ```toml
 [summarizer]

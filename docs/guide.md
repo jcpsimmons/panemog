@@ -259,11 +259,11 @@ What the request contains:
 - **First title for a session:** a short instruction, the name of the current folder (only its last path part, like `payments`, not the full path), and the first 1,000 characters of your prompt.
 - **Later prompts:** the current title, up to 4 of your earlier prompts in that pane (the first 300 characters of each), and the first 1,000 characters of the newest prompt. The model answers `KEEP` or a new title. The folder name is not sent here.
 
-Not every prompt triggers a call. The hook skips slash commands and prompts under 4 characters (15 once a title exists). While a title worker is still running for a pane, new prompts in that pane don't start another for up to 45 seconds. A pinned title (`mog rename`) stops title calls for that pane entirely. The summarizer never sends agent output, file contents, or diffs. The code is in `src/panemog/summarizer.py` and the `job` built in `src/panemog/hooks.py` and `src/panemog/codex_hooks.py`.
+Not every prompt triggers a call. The hook skips slash commands and prompts under 4 characters (15 once a title exists). While a title worker is still running for a pane, new prompts in that pane don't start another for up to 45 seconds. A pinned title (`mog rename`) stops title calls for that pane entirely. The summarizer never reads agent output, files, or diffs, so those only go out if you paste them into a prompt. The code is in `src/panemog/summarizer.py` and the `job` built in `src/panemog/hooks.py` and `src/panemog/codex_hooks.py`.
 
 ### Fully offline titles
 
-Put this in `~/.config/panemog/config.toml`:
+In `~/.config/panemog/config.toml`, change `providers` in the existing `[summarizer]` section (don't add a second `[summarizer]` section, TOML rejects duplicates):
 
 ```toml
 [summarizer]
