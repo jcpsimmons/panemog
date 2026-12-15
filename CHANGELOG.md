@@ -13,6 +13,8 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - Brief app switches no longer restart the eye tracker; it stops only after two minutes in the background.
 
 ### Fixed
+- Hooks run faster: about 31 ms per agent event instead of 41 ms, from skipping argparse and loading rarely used modules only when needed.
+- The startup splash keeps "welcome to panemog. i love you." on screen when a randomly picked pony is taller than the terminal.
 - agy `/fork` no longer opens a duplicate pane when the fork fails. agy reads any text after `/fork` as a target project ID, so `/fork <prompt>` fails and the pane stays on the original conversation. panemog now checks agy's own log for the fork result before opening a pane.
 
 ### Added
