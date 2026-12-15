@@ -4,6 +4,11 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-15
+
+### Fixed
+- agy `/fork <text>` no longer fails without a word. agy reads the text as a target project ID and the fork fails, so panemog opens no pane and now flashes `agy reads /fork <text> as a project ID: send /fork alone` in that pane's title for about eight seconds, then restores the title.
+
 ## [0.8.2] - 2026-12-15
 
 ### Fixed
