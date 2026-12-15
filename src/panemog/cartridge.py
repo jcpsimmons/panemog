@@ -33,7 +33,7 @@ from panemog.peek import _build_state_map
 from panemog.redact import is_redacted, redact_text, redact_title
 from panemog.state import list_pane_states, normalize_pane_id, state_dir
 from panemog.timing import format_elapsed, is_stalled, status_age_seconds
-from panemog.zellij import list_panes
+from panemog.zellij import is_grid_pane, list_panes
 
 try:
     from panemog.history import read_history, summarize_history
@@ -892,6 +892,7 @@ def collect_cartridge_stats(
         and not p.get("is_plugin")
         and not p.get("is_suppressed")
         and p.get("id") is not None
+        and is_grid_pane(p, state_map.get(normalize_pane_id(p.get("id"))))
     ]
     live_panes.sort(
         key=lambda p: (

@@ -12,7 +12,7 @@ mog init              # write the full commented template
 mog init --force      # overwrite an existing file
 ```
 
-The file lives at `~/.config/panemog/config.toml`. Override the path with `--config PATH` on a command, or with the `PANEMOG_CONFIG` environment variable. Hooks and panes that run outside your launch command read `PANEMOG_CONFIG`, so set it (not only `--config`) when you keep the file somewhere else.
+The file lives at `~/.config/panemog/config.toml`. Override the path with `--config PATH` on a command, or with the `PANEMOG_CONFIG` environment variable. A grid launched with `--config` passes that file to its panes, hooks, and titles. To use another file for every `mog` command, set `PANEMOG_CONFIG` in your shell profile.
 
 Edits apply to the next thing that reads the config. Layout keys (`rows`, `frame_style`, `badge_style`) take effect on the next `mog launch`. Title, attention, alert, and sound keys are read by the hooks and watcher as events arrive; run `mog refresh` to re-apply titles and colors to a running grid.
 

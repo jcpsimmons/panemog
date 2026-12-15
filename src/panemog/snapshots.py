@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from panemog.config import format_pane_title, get_agent_config, load_config
+from panemog.config import export_config_env, format_pane_title, get_agent_config, load_config
 from panemog.layout import kdl_escape, parse_terminal_command, render_layout_mousebinds_kdl
 from panemog.state import (
     _safe_segment,
@@ -666,6 +666,7 @@ def build_restore_kdl(
     *,
     resume_sessions: bool = True,
     script_bin: str = "mog",
+    config_override: str | Path | None = None,
 ) -> str:
     """Build a multi-CWD Zellij KDL layout from ``snapshot`` with optional resume args."""
     rows = _normalize_snapshot_rows(snapshot, cfg)
@@ -739,6 +740,8 @@ def build_restore_kdl(
                 ]
                 if slot == 1 and frame_style in _VALID_FRAME_STYLES:
                     arg_values.extend(["--frame-style", frame_style])
+                if config_override:
+                    arg_values.extend(["--config", str(config_override)])
 
             escaped_args = " ".join(f'"{kdl_escape(a)}"' for a in arg_values)
             lines.append(
@@ -935,6 +938,7 @@ def cmd_restore(
             cfg,
             resume_sessions=resume_sessions,
             script_bin=resolved_bin,
+            config_override=config_override,
         )
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -1007,6 +1011,7 @@ def cmd_restore(
             )
         )
 
+    export_config_env(config_override)
     os.execvp(
         zellij_bin,
         [

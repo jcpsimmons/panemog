@@ -41,6 +41,7 @@ from panemog.watcher import apply_fresh_state
 from panemog.zellij import (
     dump_screen,
     focus_pane_id,
+    is_grid_pane,
     list_panes,
     write_bytes,
     write_chars,
@@ -291,6 +292,7 @@ def build_cockpit_snapshot(
         and not p.get("is_plugin")
         and not p.get("is_suppressed")
         and p.get("id") is not None
+        and is_grid_pane(p, state_map.get(normalize_pane_id(p.get("id"))))
     ]
     live_panes.sort(
         key=lambda p: (

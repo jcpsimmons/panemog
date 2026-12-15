@@ -85,7 +85,7 @@ mog next --status waiting
 
 ## `mog status`
 
-Prints one row per pane: pane id, agent, status (`working`, `waiting`, `idle`, `fresh`), age in that status, title, git branch, and working directory. `--json` gives the same data for scripts. `-w` or `--watch` turns it into the live dashboard that `mog top` opens, and `--once` renders a single snapshot.
+Prints one row per pane: pane id, agent, status (`working`, `waiting`, `idle`, `fresh`), age in that status, title, git branch, and working directory. `--json` gives the same data for scripts. `-w` or `--watch` turns it into the live dashboard that `mog top` opens, and `--once` renders a single snapshot. Floating panes show up only when an agent runs in them, so a floating shell or popup is not counted.
 
 {{help status}}
 

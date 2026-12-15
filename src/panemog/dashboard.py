@@ -26,6 +26,7 @@ from panemog.state import list_pane_states
 from panemog.zellij import (
     dump_screen,
     focus_pane_id,
+    is_grid_pane,
     list_panes,
     toggle_fullscreen,
     write_bytes,
@@ -224,6 +225,8 @@ def collect_dashboard_rows(
             if not pid:
                 continue
             st = states_by_id.get(pid) or states_by_id.get(term_id) or {}
+            if not is_grid_pane(p, st):
+                continue
             rows.append(
                 _build_row(
                     cfg,

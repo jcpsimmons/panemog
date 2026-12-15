@@ -24,7 +24,9 @@ from panemog.codex_hooks import install_codex_hooks, uninstall_codex_hooks
 from panemog.config import (
     DEFAULT_CONFIG,
     DEFAULT_CONFIG_TOML,
+    absolute_config_arg,
     config_path,
+    export_config_env,
     get_agent_config,
     grid_rows_explicit,
     load_config,
@@ -81,6 +83,7 @@ from panemog.zellij import (
     current_tab_info,
     delete_session,
     extract_live_pane_ids,
+    is_grid_pane,
     focus_pane_id,
     list_panes,
     list_sessions,
@@ -244,6 +247,8 @@ def _cmd_status(args: argparse.Namespace) -> int:
                 continue
             pid = str(p.get("id", ""))
             st = states.get(pid) or states.get(f"terminal_{pid}") or {}
+            if not is_grid_pane(p, st):
+                continue
             fallback_cwd = _infer_cwd_from_command(p.get("terminal_command"))
             rows.append(
                 _build_status_row(
@@ -485,6 +490,8 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
         pid_str = str(raw_id)
         term_id = f"terminal_{pid_str}"
         st = states.get(pid_str) or states.get(term_id)
+        if not is_grid_pane(p, st):
+            continue
         if st:
             apply_pane_appearance(
                 cfg,
@@ -620,6 +627,7 @@ def _cmd_pane_exit(args: argparse.Namespace) -> int:
 
 
 def _cmd_pane(args: argparse.Namespace) -> int:
+    export_config_env(args.config)  # the agent's hooks and workers inherit it
     cfg = load_config(args.config)
     agent_name = args.agent
     agent_cfg = get_agent_config(cfg, agent_name)
@@ -861,7 +869,7 @@ def _cmd_launch(args: argparse.Namespace) -> int:
     session = args.session or preset_session or cfg["grid"]["session"]
     panemog_bin = _resolve_panemog_bin()
     slot_cwds = args.slot_cwd or preset_cwds or None
-    kdl = generate_layout_kdl(cfg, panemog_bin=panemog_bin, cwd=args.cwd, slot_cwds=slot_cwds)
+    kdl = generate_layout_kdl(cfg, panemog_bin=panemog_bin, cwd=args.cwd, slot_cwds=slot_cwds, config_override=args.config)
 
     if args.dry_run:
         if auto_rows and not installed_agents:
@@ -929,6 +937,7 @@ def _cmd_launch(args: argparse.Namespace) -> int:
     layout_path.write_text(kdl, encoding="utf-8")
 
     ensure_mouse_daemon(session, config_path=args.config, cfg=cfg)
+    export_config_env(args.config)
 
     os.execvp(
         zellij_bin,
@@ -1038,6 +1047,8 @@ def _main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(raw)
     cmd = args.subcommand
+    if getattr(args, "config", None):
+        args.config = absolute_config_arg(args.config)
 
     if cmd in _SIMPLE_COMMANDS:
         return _lazy(*_SIMPLE_COMMANDS[cmd])(args)

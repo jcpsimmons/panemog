@@ -178,6 +178,19 @@ def list_panes(session: str | None) -> list[dict[str, Any]]:
 _normalize_pane_id = normalize_pane_id
 
 
+def is_grid_pane(pane: dict[str, Any], state: Any = None) -> bool:
+    """Return False for plugins and for floating panes with no agent (shells, popups).
+
+    A floating agent (``mog add -f``) still counts: it has saved pane state, or runs
+    ``mog _pane`` before its first state is written.
+    """
+    if pane.get("is_plugin"):
+        return False
+    if not pane.get("is_floating") or state:
+        return True
+    return "_pane" in str(pane.get("terminal_command") or "").split()
+
+
 def extract_live_pane_ids(panes: list[dict[str, Any]]) -> set[str]:
     """Return normalized IDs of non-plugin panes from `list_panes` output."""
     ids: set[str] = set()

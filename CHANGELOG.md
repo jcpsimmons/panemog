@@ -4,6 +4,10 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 
 ## [Unreleased]
 
+### Fixed
+- `mog --config PATH` now reaches the whole grid. Panes, hooks, titles and flashes read the same file, including grids started with `--template` or `mog restore`. Before, only the layout used it. Relative paths work from any pane folder.
+- Floating shells and popups no longer count as grid panes in `mog status`, `mog top`, `mog refresh`, `mog context`, `mog serve` and `mog cart`, and `mog refresh` leaves their colors alone. Floating agent panes still count.
+
 ## [0.8.0] - 2026-12-15
 
 ### Upgrade note

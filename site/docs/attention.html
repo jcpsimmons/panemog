@@ -75,7 +75,7 @@ options:
   --json                Output JSON
   --config CONFIG       Path to config.toml</code></pre></details>
 <h2 id="cmd-status"><a class="hash" href="#cmd-status">#</a><code>mog status</code></h2>
-<p>Prints one row per pane: pane id, agent, status (<code>working</code>, <code>waiting</code>, <code>idle</code>, <code>fresh</code>), age in that status, title, git branch, and working directory. <code>--json</code> gives the same data for scripts. <code>-w</code> or <code>--watch</code> turns it into the live dashboard that <code>mog top</code> opens, and <code>--once</code> renders a single snapshot.</p>
+<p>Prints one row per pane: pane id, agent, status (<code>working</code>, <code>waiting</code>, <code>idle</code>, <code>fresh</code>), age in that status, title, git branch, and working directory. <code>--json</code> gives the same data for scripts. <code>-w</code> or <code>--watch</code> turns it into the live dashboard that <code>mog top</code> opens, and <code>--once</code> renders a single snapshot. Floating panes show up only when an agent runs in them, so a floating shell or popup is not counted.</p>
 <details class="help" open><summary><code>mog status --help</code></summary><pre><code>usage: mog status [-h] [-s SESSION] [--json] [-w] [--interval INTERVAL] [--once]
                   [--keep-open] [--config CONFIG]
 

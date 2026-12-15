@@ -347,6 +347,18 @@ def config_path(override: str | Path | None = None) -> Path:
     return Path.home() / ".config" / "panemog" / "config.toml"
 
 
+def absolute_config_arg(override: str | Path | None) -> str | None:
+    """Return ``--config`` as an absolute path, so panes in other folders can reuse it."""
+    return os.path.abspath(os.path.expanduser(str(override))) if override else None
+
+
+def export_config_env(override: str | Path | None) -> None:
+    """Export ``--config`` as ``PANEMOG_CONFIG`` so agents, hooks and workers inherit it."""
+    path = absolute_config_arg(override)
+    if path:
+        os.environ["PANEMOG_CONFIG"] = path
+
+
 def _deep_merge(base: dict[str, Any], user: dict[str, Any]) -> dict[str, Any]:
     merged = copy.deepcopy(base)
     for key, val in user.items():

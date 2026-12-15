@@ -39,7 +39,7 @@ If a session with the configured name (default `panemog`) is already running, `m
 | `-C, --cwd DIR` | Working directory for every pane. Default is the directory you ran `mog` from. |
 | `--slot-cwd DIR` | Working directory for one slot. Repeat it, one per pane, in slot order (left to right, top to bottom). |
 | `--tint` / `--no-tint` | Force `[grid] pane_tint` on or off for this launch. |
-| `--config PATH` | Use another config file for the launch layout. Pane hooks and titles do not see it yet; set `PANEMOG_CONFIG` for a config that applies everywhere. |
+| `--config PATH` | Use another config file for this grid. Its panes, hooks, and titles read the same file. Re-attaching to a running grid keeps the config it started with; add `--fresh` to rebuild it. |
 
 Without `--cols`, `--agents` picks the row width itself: up to 3 panes make one row, 4 panes make 2 by 2, and 5 or more use 3 per row. `claude:1,codex:2` with `--cols 2` gives a row of 2 over a row of 1.
 

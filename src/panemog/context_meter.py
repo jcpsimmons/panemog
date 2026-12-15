@@ -17,7 +17,7 @@ from panemog.config import load_config
 from panemog.layout import parse_terminal_command
 from panemog.state import list_pane_states, normalize_pane_id
 from panemog.timing import format_elapsed, status_age_seconds
-from panemog.zellij import list_panes
+from panemog.zellij import is_grid_pane, list_panes
 
 DEFAULT_CONTEXT_WINDOW = 200_000
 CONTEXT_WARN_THRESHOLD_PCT = 80.0
@@ -927,6 +927,8 @@ def collect_context_rows(
             if not pid:
                 continue
             st = states_by_id.get(pid) or {}
+            if not is_grid_pane(p, st):
+                continue
             rows.append(_build_context_row(cfg, pid, st, p, now=now_ts))
     else:
         sorted_states = sorted(

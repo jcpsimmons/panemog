@@ -14,7 +14,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from panemog.config import config_path, format_pane_title, get_agent_config, load_config
+from panemog.config import (
+    config_path,
+    export_config_env,
+    format_pane_title,
+    get_agent_config,
+    load_config,
+)
 from panemog.gitinfo import get_git_info
 from panemog.layout import kdl_escape, parse_terminal_command, render_layout_mousebinds_kdl
 from panemog.mouse_daemon import ensure_mouse_daemon
@@ -413,6 +419,7 @@ def _build_pane_args(
     slot: int,
     pane_cwd: str,
     frame_style: str,
+    config_override: str | Path | None = None,
 ) -> list[str]:
     arg_parts = [
         '"_pane"',
@@ -425,6 +432,8 @@ def _build_pane_args(
     ]
     if slot == 1 and frame_style in _VALID_FRAME_STYLES:
         arg_parts.extend(['"--frame-style"', f'"{kdl_escape(frame_style)}"'])
+    if config_override:
+        arg_parts.extend(['"--config"', f'"{kdl_escape(str(config_override))}"'])
     return arg_parts
 
 
@@ -434,6 +443,7 @@ def render_template_kdl(
     *,
     session_name: str,
     script_bin: str = "mog",
+    config_override: str | Path | None = None,
 ) -> str:
     """Render a multi-CWD Zellij KDL layout from a template specification."""
     if not isinstance(spec, dict):
@@ -495,7 +505,9 @@ def render_template_kdl(
                 "",
                 pane_display_title(cfg, session_name, "", agent_name, task_title, slot=slot),
             )
-            arg_parts = _build_pane_args(agent_name, slot, pane_cwd, frame_style)
+            arg_parts = _build_pane_args(
+                agent_name, slot, pane_cwd, frame_style, config_override
+            )
 
             lines.append(
                 f'{indent}pane name="{kdl_escape(pane_title)}" '
@@ -619,6 +631,7 @@ def _prepare_template_launch(
             effective_cfg,
             session_name=target_session,
             script_bin=resolved_bin,
+            config_override=config_override,
         )
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -681,6 +694,7 @@ def launch_template(
             effective_cfg,
             session_name=target_session,
             script_bin=resolved_bin,
+            config_override=config_override,
         )
 
     is_new_session = (
@@ -721,6 +735,7 @@ def launch_template(
 
     _atomic_write_text(layout_path, kdl)
     ensure_mouse_daemon(target_session, config_path=config_override, cfg=effective_cfg)
+    export_config_env(config_override)
     os.execvp(
         zellij_bin,
         [

@@ -253,6 +253,7 @@ def generate_layout_kdl(
     panemog_bin: str,
     cwd: str | Path | None = None,
     slot_cwds: list[str] | None = None,
+    config_override: str | Path | None = None,
 ) -> str:
     """Generate a Zellij KDL layout matching `cfg['grid']['rows']`."""
     grid = cfg.get("grid", {})
@@ -298,6 +299,8 @@ def generate_layout_kdl(
             ]
             if slot == 1 and frame_style in ("full", "titles", "none"):
                 arg_parts.extend(['"--frame-style"', f'"{kdl_escape(frame_style)}"'])
+            if config_override:
+                arg_parts.extend(['"--config"', f'"{kdl_escape(str(config_override))}"'])
 
             lines.append(
                 f'{indent}pane name="{kdl_escape(pane_title)}" '
