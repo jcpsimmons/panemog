@@ -675,7 +675,7 @@ def launch_template(
                 target_session,
             ]
         )
-        sys.stdout.write(kdl)
+        sys.stdout.write(_stream_layout_note() if _stream_on(target_session, cfg) else kdl)
         sys.stdout.write(f"// cmd: {cmd_preview}\n")
         return 0
 
@@ -808,6 +808,57 @@ def _format_template_show(spec: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _stream_on(session: str | None, cfg: dict[str, Any] | None = None) -> bool:
+    """Stream privacy for template views: given session, then $ZELLIJ_SESSION_NAME, then config."""
+    from panemog.redact import stream_redacted
+
+    if cfg is None:
+        cfg = load_config(None)
+    resolved = (
+        (session or "").strip()
+        or os.environ.get("ZELLIJ_SESSION_NAME", "").strip()
+        or str((cfg or {}).get("grid", {}).get("session") or "panemog")
+    )
+    return stream_redacted(resolved)
+
+
+def _stream_spec(spec: dict[str, Any]) -> dict[str, Any]:
+    """Copy of a template spec with folders, branches and titles masked; agents and shape stay."""
+    from panemog.redact import STREAM_HIDDEN, stream_label
+
+    out = dict(spec)
+    rows_out: list[Any] = []
+    slot = 1
+    for row in spec.get("rows") or []:
+        if not isinstance(row, list):
+            rows_out.append(row)
+            continue
+        new_row: list[Any] = []
+        for item in row:
+            if isinstance(item, dict):
+                masked = dict(item)
+                if masked.get("cwd"):
+                    masked["cwd"] = STREAM_HIDDEN
+                if masked.get("branch"):
+                    masked["branch"] = ""
+                if masked.get("title"):
+                    masked["title"] = stream_label(slot=slot, agent=str(item.get("agent") or ""))
+                new_row.append(masked)
+            else:
+                new_row.append(item)
+            slot += 1
+        rows_out.append(new_row)
+    if isinstance(spec.get("rows"), list):
+        out["rows"] = rows_out
+    return out
+
+
+def _stream_layout_note() -> str:
+    from panemog.redact import STREAM_OFF_HINT
+
+    return f"// layout hidden in stream mode (it names folders and titles); {STREAM_OFF_HINT}\n"
+
+
 def _require_template_name(args: argparse.Namespace) -> tuple[str | None, int]:
     raw_name = getattr(args, "name", None)
     try:
@@ -822,10 +873,17 @@ def _cmd_template_list(
     *,
     cfg_override: str | None,
     use_json: bool,
+    session: str | None = None,
 ) -> int:
     templates = list_templates(config_override=cfg_override)
+    redacted = _stream_on(session, load_config(cfg_override))
+    if redacted:
+        templates = [_stream_spec(t) if isinstance(t, dict) else t for t in templates]
     if use_json:
-        print(json.dumps({"templates": templates}, indent=2))
+        payload: dict[str, Any] = {"templates": templates}
+        if redacted:
+            payload["redacted"] = True
+        print(json.dumps(payload, indent=2))
         return 0
     if not templates:
         print("No templates saved.")
@@ -859,6 +917,9 @@ def _cmd_template_show(
         )
         if err_rc != 0:
             return err_rc
+        if _stream_on(getattr(args, "session", None), cfg):
+            sys.stdout.write(_stream_layout_note())
+            return 0
         sys.stdout.write(kdl)
         return 0
 
@@ -871,8 +932,11 @@ def _cmd_template_show(
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
+    redacted = _stream_on(getattr(args, "session", None), load_config(cfg_override))
+    if redacted:
+        spec = _stream_spec(spec)
     if use_json:
-        print(json.dumps(spec, indent=2))
+        print(json.dumps({**spec, "redacted": True} if redacted else spec, indent=2))
         return 0
     sys.stdout.write(_format_template_show(spec))
     return 0
@@ -911,14 +975,17 @@ def _cmd_template_save(
         )
         return 1
 
+    redacted = _stream_on(session, cfg)
+    shown = _stream_spec(spec) if redacted else spec
+    extra: dict[str, Any] = {"redacted": True} if redacted else {}
     if dry_run:
-        payload: Any = {"dry_run": True, "template": spec} if use_json else spec
+        payload: Any = {"dry_run": True, "template": shown, **extra} if use_json else shown
         print(json.dumps(payload, indent=2))
         return 0
 
     path = save_template(raw_name, spec, config_override=cfg_override)
     if use_json:
-        print(json.dumps({"path": str(path), "template": spec}, indent=2))
+        print(json.dumps({"path": str(path), "template": shown, **extra}, indent=2))
         return 0
     _, pane_count, _, _ = _template_summary(spec)
     row_count = len(spec["rows"])
@@ -948,11 +1015,12 @@ def _cmd_template_load(
         if err_rc != 0:
             return err_rc
         layout_path = _layout_path_for_session(target_session)
+        redacted = _stream_on(target_session, cfg)
         payload = {
             "name": spec.get("name", raw_name),
             "session": target_session,
             "dry_run": True,
-            "kdl": kdl,
+            "kdl": _stream_layout_note() if redacted else kdl,
             "command": [
                 "zellij",
                 "--new-session-with-layout",
@@ -961,6 +1029,8 @@ def _cmd_template_load(
                 target_session,
             ],
         }
+        if redacted:
+            payload["redacted"] = True
         print(json.dumps(payload, indent=2))
         return 0
 
@@ -1032,7 +1102,11 @@ def cmd_template(args: argparse.Namespace) -> int:
     dry_run = bool(getattr(args, "dry_run", False))
 
     if action == "list":
-        return _cmd_template_list(cfg_override=cfg_override, use_json=use_json)
+        return _cmd_template_list(
+            cfg_override=cfg_override,
+            use_json=use_json,
+            session=getattr(args, "session", None),
+        )
     if action == "show":
         return _cmd_template_show(
             args, cfg_override=cfg_override, use_json=use_json, dry_run=dry_run

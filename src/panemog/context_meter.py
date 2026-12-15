@@ -997,8 +997,28 @@ def cmd_context(args: Any = None, *, now: float | None = None) -> int:
         now=now,
     )
 
+    from panemog.redact import mask_pane_record, stream_redacted
+
+    redacted = stream_redacted(session)
+    if redacted:
+        slots = {
+            normalize_pane_id(str(st.get("pane_id") or "")): st.get("slot")
+            for st in list_pane_states(session)
+            if isinstance(st, dict)
+        }
+        rows = [
+            {
+                **mask_pane_record(r, slot=slots.get(normalize_pane_id(r["pane_id"]))),
+                "log_path": "" if r.get("log_path") else r.get("log_path"),
+            }
+            for r in rows
+        ]
+
     if as_json:
-        print(json.dumps({"session": session, "panes": rows}, indent=2))
+        payload: dict[str, Any] = {"session": session, "panes": rows}
+        if redacted:
+            payload["redacted"] = True
+        print(json.dumps(payload, indent=2))
         return 0
 
     if not rows:

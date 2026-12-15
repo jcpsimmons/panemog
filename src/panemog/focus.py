@@ -25,6 +25,7 @@ from panemog.navigator import (
     _numeric_pane_id,
     _pane_priority,
 )
+from panemog.redact import mask_pane_record, stream_query, stream_redacted
 from panemog.state import list_pane_states, normalize_pane_id
 from panemog.zellij import focus_pane_id, list_panes, toggle_fullscreen
 
@@ -180,8 +181,13 @@ def fuzzy_match_panes(
     query: str = "",
     *,
     cfg: dict[str, Any] | None = None,
+    redacted: bool = False,
 ) -> list[dict[str, Any]]:
-    """Filter, collect, and score live panes against a fuzzy search query."""
+    """Filter, collect, and score live panes against a fuzzy search query.
+
+    With ``redacted`` (stream privacy) the query still matches real titles and
+    folders, plus the ``slot N`` label, but every returned entry is masked.
+    """
     effective_cfg = cfg if cfg is not None else DEFAULT_CONFIG
     by_id = _normalize_states(states)
     clean_query = query.strip()
@@ -233,12 +239,20 @@ def fuzzy_match_panes(
             "formatted_title": formatted_title,
         }
 
+        if redacted:
+            masked = mask_pane_record(entry, slot=st.get("slot"), cfg=effective_cfg)
         if clean_query:
             score = _score_pane(entry, clean_query)
+            if redacted:
+                masked_score = _score_pane(masked, clean_query)
+                if masked_score is not None and (score is None or masked_score > score):
+                    score = masked_score
             if score is None:
                 continue
         else:
             score = 0
+        if redacted:
+            entry = masked
 
         records.append((score, priority, entry))
 
@@ -290,9 +304,11 @@ def _collect_matches(
     session: str,
     cfg: dict[str, Any],
     query: str = "",
+    *,
+    redacted: bool = False,
 ) -> list[dict[str, Any]]:
     panes, states = _load_session_data(session)
-    return fuzzy_match_panes(panes, states, query, cfg=cfg)
+    return fuzzy_match_panes(panes, states, query, cfg=cfg, redacted=redacted)
 
 
 def _format_match_row(
@@ -334,10 +350,13 @@ def render_focus_lines(
     selected: int = 0,
     zoom_default: bool = False,
     width: int = 80,
+    redacted: bool = False,
 ) -> list[str]:
     """Render deterministic lines for the fuzzy focus picker."""
     width = max(1, int(width))
     prefix = "Focus+Zoom> " if zoom_default else "Focus> "
+    if redacted:
+        query = stream_query(query)
     top_line = f"{prefix}{query}"
     if _display_width(top_line) > width:
         avail_q = max(0, width - _display_width(prefix))
@@ -372,6 +391,7 @@ def _draw_picker_frame(
     zoom_default: bool,
     max_y: int,
     max_x: int,
+    redacted: bool = False,
 ) -> None:
     stdscr.erase()
     if max_y <= 0:
@@ -385,6 +405,7 @@ def _draw_picker_frame(
         selected=selected,
         zoom_default=zoom_default,
         width=draw_width,
+        redacted=redacted,
     )
     top_line = all_lines[0]
     footer_line = all_lines[-1]
@@ -485,10 +506,15 @@ def _curses_picker_loop(
     if hasattr(stdscr, "timeout"):
         stdscr.timeout(500)
 
+    redacted = stream_redacted(session)
+
+    def _match(q: str) -> list[dict[str, Any]]:
+        return fuzzy_match_panes(panes, states, q, cfg=cfg, redacted=redacted)
+
     try:
         panes, states = _load_session_data(session)
         query = initial_query
-        matches = fuzzy_match_panes(panes, states, query, cfg=cfg)
+        matches = _match(query)
         selected = 0
 
         while True:
@@ -506,13 +532,15 @@ def _curses_picker_loop(
                 zoom_default=zoom_default,
                 max_y=max_y,
                 max_x=max_x,
+                redacted=redacted,
             )
 
             ch = stdscr.getch()
             if ch == -1 or ch == curses.KEY_RESIZE:
                 if ch == -1:
                     panes, states = _load_session_data(session)
-                    matches = fuzzy_match_panes(panes, states, query, cfg=cfg)
+                    redacted = stream_redacted(session)
+                    matches = _match(query)
                 continue
 
             if ch == 3:  # Ctrl+C
@@ -555,20 +583,20 @@ def _curses_picker_loop(
             if ch in (curses.KEY_BACKSPACE, 127, 8):
                 if query:
                     query = query[:-1]
-                    matches = fuzzy_match_panes(panes, states, query, cfg=cfg)
+                    matches = _match(query)
                     selected = 0
                 continue
 
             if ch == 21:  # Ctrl+U
                 if query:
                     query = ""
-                    matches = fuzzy_match_panes(panes, states, query, cfg=cfg)
+                    matches = _match(query)
                     selected = 0
                 continue
 
             if 32 <= ch <= 126:
                 query += chr(ch)
-                matches = fuzzy_match_panes(panes, states, query, cfg=cfg)
+                matches = _match(query)
                 selected = 0
                 continue
     finally:
@@ -583,10 +611,11 @@ def _print_ranked_matches(
     matches: list[dict[str, Any]],
     *,
     query: str = "",
+    redacted: bool = False,
 ) -> int:
     if not matches:
         if query:
-            print(f"No panes matching {query!r} in session {session!r}.")
+            print(f"{_no_match_message(query, redacted)} in session {session!r}.")
             return 1
         print(f"No panes found in session {session!r}.")
         return 0
@@ -595,6 +624,12 @@ def _print_ranked_matches(
     for line in _format_plain_match_lines(matches, width=max(40, cols)):
         print(line)
     return 0
+
+
+def _no_match_message(query: str, redacted: bool) -> str:
+    if redacted:
+        return "No panes match that query"
+    return f"No panes matching {query!r}"
 
 
 def run_focus_picker(
@@ -607,12 +642,15 @@ def run_focus_picker(
     """Run the interactive curses fuzzy picker (or print ranked matches if non-TTY)."""
     is_tty = bool(sys.stdin.isatty() and sys.stdout.isatty())
     if not is_tty:
+        redacted = stream_redacted(session)
         try:
-            matches = _collect_matches(session, cfg, initial_query)
+            matches = _collect_matches(session, cfg, initial_query, redacted=redacted)
         except RuntimeError as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
-        return _print_ranked_matches(session, matches, query=initial_query.strip())
+        return _print_ranked_matches(
+            session, matches, query=initial_query.strip(), redacted=redacted
+        )
 
     try:
         locale.setlocale(locale.LC_ALL, "")
@@ -675,27 +713,30 @@ def _run_focus(args: argparse.Namespace, *, zoom: bool) -> int:
     if not list_only and not as_json and not query and sys.stdin.isatty() and sys.stdout.isatty():
         return run_focus_picker(session, cfg, zoom_default=zoom)
 
+    redacted = stream_redacted(session)
     try:
-        matches = _collect_matches(session, cfg, query)
+        matches = _collect_matches(session, cfg, query, redacted=redacted)
     except RuntimeError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
     if as_json:
-        print(
-            json.dumps(
-                {"session": session, "query": query, "matches": matches},
-                indent=2,
-            )
-        )
+        payload: dict[str, Any] = {
+            "session": session,
+            "query": stream_query(query) if redacted else query,
+            "matches": matches,
+        }
+        if redacted:
+            payload["redacted"] = True
+        print(json.dumps(payload, indent=2))
         return 1 if (query and not matches) else 0
 
     if list_only or not query:
-        return _print_ranked_matches(session, matches, query=query)
+        return _print_ranked_matches(session, matches, query=query, redacted=redacted)
 
     if not matches:
         print(
-            f"No panes matching {query!r} in session {session!r}.",
+            f"{_no_match_message(query, redacted)} in session {session!r}.",
             file=sys.stderr,
         )
         return 1

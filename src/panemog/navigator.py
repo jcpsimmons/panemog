@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from panemog.config import format_pane_title, load_config
+from panemog.redact import mask_pane_record, stream_redacted
 from panemog.state import _safe_segment, list_pane_states, state_dir
 from panemog.zellij import _normalize_pane_id, check_zellij, focus_pane_id, list_panes
 
@@ -235,6 +236,22 @@ def _format_candidate_label(cfg: dict[str, Any], candidate: dict[str, Any]) -> s
     return label or candidate["title"] or candidate["status"]
 
 
+def _stream_mask(
+    session: str,
+    cfg: dict[str, Any],
+    states: dict[str, dict[str, Any]] | list[dict[str, Any]],
+    candidates: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Mask candidate titles with the pane header's slot label under stream privacy."""
+    if not candidates or not stream_redacted(session):
+        return candidates
+    by_id = _normalize_states(states)
+    return [
+        mask_pane_record(c, slot=by_id.get(c["pane_id"], {}).get("slot"), cfg=cfg)
+        for c in candidates
+    ]
+
+
 def cmd_next(args: argparse.Namespace) -> int:
     """Jump to (or list) the next tracked agent pane needing attention."""
     config_arg = getattr(args, "config", None)
@@ -260,6 +277,10 @@ def cmd_next(args: argparse.Namespace) -> int:
         status_filter=status_filter,
         include_all=include_all,
     )
+    # Focus and the cursor use the real record; everything printed uses `shown`.
+    shown_chosen, eligible = chosen, _stream_mask(session, cfg, states, eligible)
+    if chosen is not None and stream_redacted(session):
+        shown_chosen = _stream_mask(session, cfg, states, [chosen])[0]
 
     if list_only:
         if as_json:
@@ -329,13 +350,13 @@ def cmd_next(args: argparse.Namespace) -> int:
         },
     )
 
-    label = _format_candidate_label(cfg, chosen)
+    label = _format_candidate_label(cfg, shown_chosen)
     if as_json:
         print(
             json.dumps(
                 {
                     "session": session,
-                    "focused": chosen,
+                    "focused": shown_chosen,
                     "label": label,
                     "candidates": eligible,
                 },

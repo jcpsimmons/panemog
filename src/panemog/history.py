@@ -393,9 +393,51 @@ def _format_summary_lines(summary: dict[str, Any]) -> list[str]:
     return lines
 
 
+def _stream_mask_history(
+    events: list[dict[str, Any]],
+    summary: dict[str, Any],
+    session: str,
+) -> tuple[bool, list[dict[str, Any]], dict[str, Any], int, int]:
+    """Mask titles and folders under stream privacy for ``session`` or any event's session.
+
+    Returns ``(redacted, events, summary, repo_count, title_count)``; events keep pane,
+    agent, kind and timing, titles become the pane header's slot label.
+    """
+    from panemog.redact import mask_pane_record, stream_redacted
+    from panemog.state import load_pane_state
+
+    sessions = {session} | {str(ev.get("session") or "") for ev in events}
+    flags = {sess: stream_redacted(sess or None) for sess in sessions}
+    if not any(flags.values()):
+        return False, events, summary, 0, 0
+
+    def _slot(ev: dict[str, Any]) -> Any:
+        try:
+            st = load_pane_state(str(ev.get("session") or session), normalize_pane_id(str(ev.get("pane_id") or "")))
+        except Exception:
+            return None
+        return st.get("slot") if isinstance(st, dict) else None
+
+    masked = [mask_pane_record(ev, slot=_slot(ev)) for ev in events]
+    repo_count = len(summary.get("repos") or [])
+    title_count = len(summary.get("titles") or [])
+    return True, masked, {**summary, "repos": [], "titles": []}, repo_count, title_count
+
+
+def _print_hidden_counts(redacted: bool, repo_count: int, title_count: int) -> None:
+    if not redacted:
+        return
+    from panemog.redact import STREAM_HIDDEN
+
+    if repo_count:
+        print(f"Repos:   {repo_count} ({STREAM_HIDDEN})")
+    if title_count:
+        print(f"Titles:  {title_count} ({STREAM_HIDDEN})")
+
+
 def cmd_history(args: argparse.Namespace) -> int:
     """CLI handler for ``mog history``."""
-    load_config(getattr(args, "config", None))
+    cfg = load_config(getattr(args, "config", None))
 
     raw_session = getattr(args, "session", None)
     session_filter = str(raw_session).strip() or None if raw_session is not None else None
@@ -433,6 +475,16 @@ def cmd_history(args: argparse.Namespace) -> int:
         limit=limit,
     )
     summary = summarize_history(events)
+    # History has no session of its own unless filtered; stream mode follows the
+    # filter, then $ZELLIJ_SESSION_NAME, then the configured grid session.
+    stream_session = (
+        session_filter
+        or os.environ.get("ZELLIJ_SESSION_NAME", "").strip()
+        or str(cfg.get("grid", {}).get("session") or "panemog")
+    )
+    redacted, events, summary, repo_count, title_count = _stream_mask_history(
+        events, summary, stream_session
+    )
 
     if as_json:
         payload: dict[str, Any] = {
@@ -440,6 +492,8 @@ def cmd_history(args: argparse.Namespace) -> int:
             "summary": summary,
             "count": len(events),
         }
+        if redacted:
+            payload["redacted"] = True
         if session_filter:
             payload["session"] = session_filter
         if pane_filter:
@@ -456,6 +510,7 @@ def cmd_history(args: argparse.Namespace) -> int:
         if show_summary:
             for line in _format_summary_lines(summary):
                 print(line)
+            _print_hidden_counts(redacted, repo_count, title_count)
         return 0
 
     print(
@@ -481,5 +536,6 @@ def cmd_history(args: argparse.Namespace) -> int:
         print("---")
         for line in _format_summary_lines(summary):
             print(line)
+        _print_hidden_counts(redacted, repo_count, title_count)
 
     return 0

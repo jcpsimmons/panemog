@@ -309,6 +309,19 @@ def _prompt_agent_choice(
     return None, 2
 
 
+def _stream_on(session: str) -> bool:
+    from panemog.redact import stream_redacted
+
+    return stream_redacted(session)
+
+
+def _stream_dry_run_line(action: str) -> str:
+    """Dry-run line for stream mode: the real command carries the pane's folder."""
+    from panemog.redact import STREAM_HIDDEN, STREAM_OFF_HINT
+
+    return f"[dry-run] Would {action} (command {STREAM_HIDDEN}; {STREAM_OFF_HINT})"
+
+
 def cmd_clone(
     args: argparse.Namespace,
     *,
@@ -346,6 +359,9 @@ def cmd_clone(
     )
 
     if dry_run:
+        if _stream_on(session):
+            print(_stream_dry_run_line(f"clone pane {source['pane_id']} as {agent} in slot {slot}"))
+            return 0
         print(
             _format_dry_run_new_pane_cmd(
                 session,
@@ -374,7 +390,8 @@ def cmd_clone(
 
     kind = "floating" if floating else f"slot {slot}"
     pane_desc = pane_id_or_err or kind
-    print(f"Cloned pane {source['pane_id']} -> {agent} pane {pane_desc} ({kind}) in {cwd}")
+    where = "" if _stream_on(session) else f" in {cwd}"
+    print(f"Cloned pane {source['pane_id']} -> {agent} pane {pane_desc} ({kind}){where}")
     try:
         from panemog.atari_sfx import play_cue
 
@@ -452,6 +469,9 @@ def cmd_swap(
         config_arg=config_arg,
     )
 
+    if dry_run and _stream_on(session):
+        print(_stream_dry_run_line(f"swap pane {pane_id} to {new_agent}"))
+        return 0
     if dry_run:
         print(
             _format_dry_run_new_pane_cmd(

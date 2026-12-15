@@ -25,6 +25,7 @@ from panemog.dashboard import (
 )
 from panemog.gitinfo import _is_git_worktree, _parse_porcelain_v2, format_git_badge
 from panemog.layout import parse_terminal_command
+from panemog.redact import mask_pane_record, stream_query, stream_redacted
 from panemog.sender import format_terminal_pane_id, send_to_pane
 from panemog.state import list_pane_states, log, normalize_pane_id
 from panemog.worktrees import (
@@ -76,6 +77,8 @@ _ANSI_CODES: dict[str, str] = {
     "info": "2",
     "warn": "33",
 }
+
+_STREAM_DIFF_NOTE = "Diffs and file names are hidden in stream mode. Run `mog redact off` to show them."
 
 _RENAME_BRACE_RE = re.compile(r"\{[^{}]*? => ([^{}]*?)\}")
 
@@ -620,6 +623,33 @@ def collect_pane_diffs(
     return results
 
 
+def stream_diff_items(
+    session: str,
+    cfg: dict[str, Any] | None,
+    items: list[dict[str, Any]],
+    redacted: bool,
+) -> list[dict[str, Any]]:
+    """Return display copies of diff items for stream privacy: slot labels and counts only.
+
+    Titles become the pane header mask; folders, repo paths, branches, file names and
+    patches are dropped. Counts (files, insertions, deletions, ahead, behind) stay.
+    """
+    if not redacted:
+        return items
+    try:
+        slots = {
+            normalize_pane_id(str(st.get("pane_id") or "")): st.get("slot")
+            for st in list_pane_states(session)
+            if isinstance(st, dict)
+        }
+    except Exception:
+        slots = {}
+    return [
+        mask_pane_record(it, slot=slots.get(normalize_pane_id(str(it.get("pane_id") or ""))), cfg=cfg)
+        for it in items
+    ]
+
+
 def _format_branch_meta(item: dict[str, Any]) -> str:
     branch_info = {
         "branch": item.get("branch") or "-",
@@ -650,6 +680,7 @@ def _format_card_header(
     selected: bool,
     width: int,
     use_ansi: bool,
+    redacted: bool = False,
 ) -> tuple[str, str]:
     marker = ">" if selected else " "
     left_plain = f"{marker} {idx + 1}. "
@@ -671,11 +702,15 @@ def _format_card_header(
         )
 
     focus_plain = " · focused" if item.get("is_focused") else ""
-    meta_plain = f" · {branch_meta} · {stats_plain} · {pane_lbl}{focus_plain}"
     branch_role = "warn" if item.get("is_worktree") else "cyan"
+    if redacted:
+        # No branch in stream mode; keep the worktree marker since it names nothing.
+        branch_meta = "[wt]" if item.get("is_worktree") else ""
+    branch_plain = f" · {branch_meta}" if branch_meta else ""
+    meta_plain = f"{branch_plain} · {stats_plain} · {pane_lbl}{focus_plain}"
     meta_ansi = (
-        f" · {_style_ansi(branch_meta, branch_role, use_ansi=use_ansi)}"
-        f" · {stats_ansi} · {_style_ansi(pane_lbl, 'dim', use_ansi=use_ansi)}"
+        (f" · {_style_ansi(branch_meta, branch_role, use_ansi=use_ansi)}" if branch_meta else "")
+        + f" · {stats_ansi} · {_style_ansi(pane_lbl, 'dim', use_ansi=use_ansi)}"
         f"{_style_ansi(focus_plain, 'cyan', use_ansi=use_ansi)}"
     )
 
@@ -752,6 +787,7 @@ def _build_diff_list_layout(
     dirty_only: bool = False,
     max_files: int = 5,
     status_msg: str = "",
+    redacted: bool = False,
 ) -> tuple[
     list[tuple[str, str]],
     list[tuple[str, str, str]],
@@ -784,6 +820,9 @@ def _build_diff_list_layout(
     else:
         header_ansi = _style_ansi(header_plain, "bold", use_ansi=use_ansi)
     header_lines = [(header_plain, header_ansi)]
+    if redacted:
+        note = _truncate_display(f"  {_STREAM_DIFF_NOTE}", width)
+        header_lines.append((note, _style_ansi(note, "warn", use_ansi=use_ansi)))
 
     body_lines: list[tuple[str, str, str]] = []
     card_spans: list[tuple[int, int]] = []
@@ -807,11 +846,16 @@ def _build_diff_list_layout(
             card_start = len(body_lines)
             card_header_indices.add(card_start)
             h_plain, h_ansi = _format_card_header(
-                item, idx, selected=(idx == sel_idx), width=width, use_ansi=use_ansi
+                item,
+                idx,
+                selected=(idx == sel_idx),
+                width=width,
+                use_ansi=use_ansi,
+                redacted=redacted,
             )
             body_lines.append((h_plain, h_ansi, "card_header"))
 
-            raw_files = item.get("files") or []
+            raw_files = [] if redacted else (item.get("files") or [])
             if isinstance(raw_files, list) and raw_files and file_cap > 0:
                 for f_entry in raw_files[:file_cap]:
                     if not isinstance(f_entry, dict):
@@ -860,8 +904,13 @@ def render_diff_list_lines(
     dirty_only: bool = False,
     max_files: int = 5,
     status_msg: str = "",
+    redacted: bool = False,
 ) -> list[str]:
-    """Render ANSI or plain terminal lines for the diff & worktree list view."""
+    """Render ANSI or plain terminal lines for the diff & worktree list view.
+
+    With ``redacted`` pass items from :func:`stream_diff_items`; file lists and
+    branches are left out and a note says how to turn stream mode off.
+    """
     if isinstance(session, list):
         resolved_session = ""
         resolved_items = session
@@ -879,6 +928,7 @@ def render_diff_list_lines(
         dirty_only=dirty_only,
         max_files=max_files,
         status_msg=status_msg,
+        redacted=redacted,
     )
     idx = 1 if use_ansi else 0
     return (
@@ -920,6 +970,7 @@ def _build_patch_layout(
     width: int = 100,
     use_ansi: bool = True,
     status_msg: str = "",
+    redacted: bool = False,
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str, str]], list[tuple[str, str]], int, int]:
     width = max(1, int(width))
     entry: dict[str, Any] = (
@@ -948,8 +999,11 @@ def _build_patch_layout(
     header_lines = [(head_plain, _style_ansi(head_plain, "bold", use_ansi=use_ansi))]
 
     all_body: list[tuple[str, str, str]] = []
-    patch_text = str(entry.get("patch") or "")
-    if patch_text.strip():
+    patch_text = "" if redacted else str(entry.get("patch") or "")
+    if redacted:
+        note = _truncate_display(f"  {_STREAM_DIFF_NOTE}", width)
+        all_body.append((note, _style_ansi(note, "warn", use_ansi=use_ansi), "warn"))
+    elif patch_text.strip():
         for raw_ln in patch_text.splitlines():
             expanded = raw_ln.replace("\t", "    ")
             role = _classify_patch_line(expanded)
@@ -1017,6 +1071,7 @@ def render_patch_lines(
     plain: bool = False,
     ansi: bool | None = None,
     status_msg: str = "",
+    redacted: bool = False,
 ) -> list[str]:
     """Render ANSI-colorized or plain unified diff lines for a pane item."""
     use_ansi = (not plain) if ansi is None else (bool(ansi) and not plain)
@@ -1027,6 +1082,7 @@ def render_patch_lines(
         width=width,
         use_ansi=use_ansi,
         status_msg=status_msg,
+        redacted=redacted,
     )
     idx = 1 if use_ansi else 0
     return (
@@ -1052,11 +1108,13 @@ def _item_label(item: dict[str, Any]) -> str:
     )
 
 
-def _send_ship_prompt(session: str, item: dict[str, Any]) -> tuple[bool, str]:
+def _send_ship_prompt(
+    session: str, item: dict[str, Any], *, label: str | None = None
+) -> tuple[bool, str]:
     term_id = _target_term_id(item)
     if not term_id:
         return False, "Missing target pane ID"
-    label = _item_label(item)
+    label = label or _item_label(item)
     try:
         ok = bool(send_to_pane(session, term_id, SHIP_PROMPT))
     except Exception as exc:
@@ -1066,11 +1124,13 @@ def _send_ship_prompt(session: str, item: dict[str, Any]) -> tuple[bool, str]:
     return False, f"Failed to send ship prompt to {label}"
 
 
-def _focus_selected_pane(session: str, item: dict[str, Any]) -> tuple[bool, str]:
+def _focus_selected_pane(
+    session: str, item: dict[str, Any], *, label: str | None = None
+) -> tuple[bool, str]:
     term_id = _target_term_id(item)
     if not term_id:
         return False, "Missing target pane ID"
-    label = _item_label(item)
+    label = label or _item_label(item)
     try:
         ok = focus_pane_id(session, term_id)
     except Exception as exc:
@@ -1244,6 +1304,7 @@ def _draw_list_frame(
     dirty_only: bool,
     status_msg: str,
     color_attrs: dict[str, int],
+    redacted: bool = False,
 ) -> int:
     stdscr.erase()
     max_y, max_x = stdscr.getmaxyx()
@@ -1261,6 +1322,7 @@ def _draw_list_frame(
             use_ansi=False,
             dirty_only=dirty_only,
             status_msg=status_msg,
+            redacted=redacted,
         )
     )
 
@@ -1319,6 +1381,7 @@ def _draw_patch_frame(
     scroll: int,
     status_msg: str,
     color_attrs: dict[str, int],
+    redacted: bool = False,
 ) -> tuple[int, int, int]:
     stdscr.erase()
     max_y, max_x = stdscr.getmaxyx()
@@ -1335,6 +1398,7 @@ def _draw_patch_frame(
             width=draw_width,
             use_ansi=False,
             status_msg=status_msg,
+            redacted=redacted,
         )
     )
 
@@ -1474,26 +1538,31 @@ def _curses_loop(
         selected = max(0, min(selected, len(items) - 1)) if items else 0
         if not items and view_mode == "patch":
             view_mode = "list"
+        # Re-read stream privacy every frame; keys below act on the real `items`.
+        redacted = stream_redacted(session)
+        shown = stream_diff_items(session, cfg, items, redacted)
 
         if view_mode == "patch" and items:
             patch_scroll, max_patch_scroll, page_lines = _draw_patch_frame(
                 stdscr,
-                items[selected],
+                shown[selected],
                 scroll=patch_scroll,
                 status_msg=status_msg,
                 color_attrs=color_attrs,
+                redacted=redacted,
             )
         else:
             max_patch_scroll, page_lines = 0, 10
             list_scroll = _draw_list_frame(
                 stdscr,
                 session,
-                items,
+                shown,
                 selected=selected,
                 scroll_top=list_scroll,
                 dirty_only=dirty_only_state,
                 status_msg=status_msg,
                 color_attrs=color_attrs,
+                redacted=redacted,
             )
 
         ch = stdscr.getch()
@@ -1526,12 +1595,16 @@ def _curses_loop(
 
         if ch in (ord("c"), ord("C")):
             if items and 0 <= selected < len(items):
-                _, status_msg = _send_ship_prompt(session, items[selected])
+                _, status_msg = _send_ship_prompt(
+                    session, items[selected], label=_item_label(shown[selected])
+                )
             else:
                 status_msg = "No pane selected"
         elif ch in (ord("f"), ord("F")):
             if items and 0 <= selected < len(items):
-                ok, status_msg = _focus_selected_pane(session, items[selected])
+                ok, status_msg = _focus_selected_pane(
+                    session, items[selected], label=_item_label(shown[selected])
+                )
                 if ok:
                     return 0
             else:
@@ -1541,6 +1614,11 @@ def _curses_loop(
                 cleaned_ok, status_msg = _clean_merged_worktree(
                     session, items[selected], items
                 )
+                if stream_redacted(session):
+                    # The real message names branches and paths.
+                    status_msg = (
+                        "Cleaned merged worktree(s)" if cleaned_ok else "Worktree not cleaned"
+                    )
                 if cleaned_ok:
                     need_refresh = True
             else:
@@ -1570,6 +1648,8 @@ def run_diff(
             dirty_only=dirty_only,
             pane_filter=pane_filter,
         )
+        redacted = stream_redacted(session)
+        items = stream_diff_items(session, effective_cfg, items, redacted)
         cols = shutil.get_terminal_size(fallback=(100, 24)).columns
         width = max(40, cols)
         use_plain = bool(plain or not sys.stdout.isatty())
@@ -1580,12 +1660,14 @@ def run_diff(
             width=width,
             plain=use_plain,
             dirty_only=dirty_only,
+            redacted=redacted,
         )
         if pane_filter and len(items) == 1:
             patch_lines = render_patch_lines(
                 items[0],
                 width=width,
                 plain=use_plain,
+                redacted=redacted,
             )
             lines = lines + [""] + patch_lines
         sys.stdout.write("\n".join(lines) + "\n")
@@ -1685,10 +1767,12 @@ def cmd_diff(args: argparse.Namespace) -> int:
                 dirty_only=dirty_only,
                 pane_filter=pane_filter,
             )
-            payload = {
+            redacted = stream_redacted(session)
+            items = stream_diff_items(session, cfg, items, redacted)
+            payload: dict[str, Any] = {
                 "session": session,
                 "dirty_only": dirty_only,
-                "pane": pane_filter,
+                "pane": stream_query(pane_filter) if redacted and pane_filter else pane_filter,
                 "counts": {
                     "panes": len(items),
                     "dirty": sum(1 for i in items if int(i.get("dirty_files") or 0) > 0),
@@ -1699,6 +1783,8 @@ def cmd_diff(args: argparse.Namespace) -> int:
                 },
                 "panes": items,
             }
+            if redacted:
+                payload["redacted"] = True
             print(json.dumps(payload, indent=2))
             return 0
 

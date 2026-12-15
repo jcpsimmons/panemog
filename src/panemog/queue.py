@@ -19,6 +19,7 @@ import uuid
 from panemog import sender as _sender_mod
 from panemog.config import load_config
 from panemog.history import record_state_event
+from panemog.redact import STREAM_HIDDEN, stream_label, stream_query, stream_redacted
 from panemog.sender import format_terminal_pane_id, resolve_target_panes, send_to_pane
 from panemog.state import (
     _safe_segment,
@@ -480,6 +481,21 @@ def _is_pane_id_target(target: str) -> bool:
 
 
 def _resolve_queue_target(session: str, target: str | None) -> tuple[str | None, str | None]:
+    pane_id, err = _resolve_queue_target_raw(session, target)
+    if err and target is not None and stream_redacted(session):
+        # Never echo a typed title back in stream mode.
+        err = err.replace(repr(target), repr(stream_query(str(target))))
+    return pane_id, err
+
+
+def _shown_item(item: dict[str, Any], redacted: bool) -> dict[str, Any]:
+    """Queue item as printed: prompt text hidden in stream mode."""
+    return {**item, "text": STREAM_HIDDEN} if redacted else item
+
+
+def _resolve_queue_target_raw(
+    session: str, target: str | None
+) -> tuple[str | None, str | None]:
     cleaned = str(target).strip() if target is not None else ""
     if not cleaned:
         return None, "Target pane is required."
@@ -627,27 +643,27 @@ def _cmd_queue_add(
     paused = bool(pane_entry.get("paused", False))
     queue_len = len(pane_entry.get("items") or [])
 
+    redacted = stream_redacted(session)
     if use_json:
-        print(
-            json.dumps(
-                {
-                    "action": "add",
-                    "session": session,
-                    "pane_id": pane_id,
-                    "term_id": format_terminal_pane_id(pane_id),
-                    "item": item,
-                    "paused": paused,
-                    "queue_length": queue_len,
-                },
-                indent=2,
-            )
-        )
+        payload: dict[str, Any] = {
+            "action": "add",
+            "session": session,
+            "pane_id": pane_id,
+            "term_id": format_terminal_pane_id(pane_id),
+            "item": _shown_item(item, redacted),
+            "paused": paused,
+            "queue_length": queue_len,
+        }
+        if redacted:
+            payload["redacted"] = True
+        print(json.dumps(payload, indent=2))
         return 0
 
     suffix = " (paused)" if paused else ""
+    shown_text = f"({STREAM_HIDDEN})" if redacted else repr(prompt_text)
     print(
         f"Queued #{queue_len} for pane {pane_id}{suffix}: "
-        f"{prompt_text!r} [{item['id']}]"
+        f"{shown_text} [{item['id']}]"
     )
     return 0
 
@@ -669,17 +685,24 @@ def _cmd_queue_list(
         pid: panes[pid]
         for pid in sorted(panes.keys(), key=_numeric_pane_sort_key)
     }
+    redacted = stream_redacted(session)
+    if redacted:
+        ordered = {
+            pid: {
+                **entry,
+                "items": [_shown_item(it, True) for it in entry.get("items") or []],
+            }
+            for pid, entry in ordered.items()
+        }
     if use_json:
-        print(
-            json.dumps(
-                {
-                    "action": "list",
-                    "session": session,
-                    "panes": ordered,
-                },
-                indent=2,
-            )
-        )
+        payload: dict[str, Any] = {
+            "action": "list",
+            "session": session,
+            "panes": ordered,
+        }
+        if redacted:
+            payload["redacted"] = True
+        print(json.dumps(payload, indent=2))
         return 0
 
     visible = [
@@ -702,6 +725,8 @@ def _cmd_queue_list(
         status = str(st.get("status") or "-")
         agent = str(st.get("agent") or "-")
         title = str(st.get("title") or "").strip()
+        if redacted and title:
+            title = stream_label(slot=st.get("slot"), agent=str(st.get("agent") or ""), pane_id=pid)
         paused_label = "paused" if entry.get("paused") else "active"
         items = entry.get("items") or []
         header_parts = [f"Pane {pid}", f"[{paused_label}]", f"{agent}:{status}"]
@@ -810,6 +835,7 @@ def _cmd_queue_next(
         return 1
 
     head_item = items[0]
+    redacted = stream_redacted(session)
     sender_fn = getattr(args, "sender_fn", None)
     result = _dispatch_item(
         session,
@@ -830,7 +856,8 @@ def _cmd_queue_next(
                         "dispatched": False,
                         "ok": False,
                         "reason": "send_failed",
-                        "item": head_item,
+                        "item": _shown_item(head_item, redacted),
+                        **({"redacted": True} if redacted else {}),
                     },
                     indent=2,
                 )
@@ -852,17 +879,19 @@ def _cmd_queue_next(
                     "term_id": term_id,
                     "dispatched": True,
                     "ok": True,
-                    "item": head_item,
+                    "item": _shown_item(head_item, redacted),
                     "remaining": result["remaining"],
+                    **({"redacted": True} if redacted else {}),
                 },
                 indent=2,
             )
         )
         return 0
 
+    shown_text = f"({STREAM_HIDDEN})" if redacted else repr(head_item["text"])
     print(
         f"Dispatched next prompt to pane {pane_id} "
-        f"({result['remaining']} remaining): {head_item['text']!r}"
+        f"({result['remaining']} remaining): {shown_text}"
     )
     return 0
 

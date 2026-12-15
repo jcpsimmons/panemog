@@ -293,7 +293,8 @@ def spawn_worktree_pane(
 
     repo_root = find_repo_root(start_dir)
     if repo_root is None:
-        print(f"Error: Not inside a Git repository: {start_dir}", file=sys.stderr)
+        where = _stream_hidden() if _stream_on(session) else str(start_dir)
+        print(f"Error: Not inside a Git repository: {where}", file=sys.stderr)
         return 1
     repo_root = _resolve_main_repo_root(repo_root)
 
@@ -339,6 +340,11 @@ def spawn_worktree_pane(
                 floating=floating,
                 binary="zellij",
             )
+        if _stream_on(session):
+            from panemog.redact import STREAM_OFF_HINT
+
+            print(f"[dry-run] Would add {agent_name} worktree pane in slot {slot} (command {_stream_hidden()}; {STREAM_OFF_HINT})")
+            return 0
         print(shlex.join(full_cmd))
         return 0
 
@@ -408,10 +414,13 @@ def spawn_worktree_pane(
     wt_status = "created" if created else "reused"
     kind = "floating" if floating else f"slot {slot}"
     pane_desc = raw_pane_id or kind
-    print(
-        f"Added {agent_name} pane {pane_desc} ({kind}) in {wt_status} worktree "
-        f"{wt_path} [{clean_branch}]"
-    )
+    if _stream_on(session):
+        print(f"Added {agent_name} pane {pane_desc} ({kind}) in {wt_status} worktree")
+    else:
+        print(
+            f"Added {agent_name} pane {pane_desc} ({kind}) in {wt_status} worktree "
+            f"{wt_path} [{clean_branch}]"
+        )
     try:
         from panemog.atari_sfx import play_cue
 
@@ -589,23 +598,49 @@ def _resolve_wt_action(
     return "prompt", None, None, None
 
 
-def _cmd_wt_list(repo_root: Path, *, use_json: bool) -> int:
+def _stream_on(session: str) -> bool:
+    from panemog.redact import stream_redacted
+
+    return stream_redacted(session)
+
+
+def _stream_hidden() -> str:
+    from panemog.redact import STREAM_HIDDEN
+
+    return STREAM_HIDDEN
+
+
+def _cmd_wt_list(repo_root: Path, *, use_json: bool, redacted: bool = False) -> int:
     worktrees = list_git_worktrees(repo_root)
     if use_json:
-        payload = {
-            "repo_root": str(repo_root),
+        payload: dict[str, Any] = {
+            "repo_root": "" if redacted else str(repo_root),
             "worktrees": [
                 {
-                    "path": str(wt["path"]),
+                    "path": "" if redacted else str(wt["path"]),
                     "head": wt["head"],
-                    "branch": wt["branch"],
+                    "branch": "" if redacted and wt["branch"] else wt["branch"],
                     "bare": wt["bare"],
                     "is_main": wt["is_main"],
                 }
                 for wt in worktrees
             ],
         }
+        if redacted:
+            payload["redacted"] = True
         print(json.dumps(payload, indent=2))
+        return 0
+
+    if redacted:
+        # Branch names and paths name client work; keep counts, roles and short SHAs.
+        noun = "worktree" if len(worktrees) == 1 else "worktrees"
+        print(f"{len(worktrees)} {noun} (repository, branches and paths {_stream_hidden()})")
+        if worktrees:
+            print(f"{'HEAD':<9} {'ROLE'}")
+        for wt in worktrees:
+            role = "main" if wt["is_main"] else "wt"
+            head_disp = wt["head"][:7] if wt["head"] else "-"
+            print(f"{head_disp:<9} {role}")
         return 0
 
     if not worktrees:
@@ -622,6 +657,25 @@ def _cmd_wt_list(repo_root: Path, *, use_json: bool) -> int:
     return 0
 
 
+def _clean_entries(items: list[dict[str, Any]], *, removed: bool | None, redacted: bool) -> list[dict[str, Any]]:
+    return [
+        {
+            "path": "" if redacted else str(c["path"]),
+            "branch": "" if redacted and c["branch"] else c["branch"],
+            "head": c["head"],
+            "removed": bool(c.get("removed", True)) if removed is None else removed,
+        }
+        for c in items
+    ]
+
+
+def _clean_line(c: dict[str, Any], redacted: bool) -> str:
+    if redacted:
+        return f"worktree {str(c.get('head') or '')[:7] or '-'}"
+    b = c["branch"] or "(detached)"
+    return f"worktree {c['path']} [{b}]"
+
+
 def _cmd_wt_clean(
     repo_root: Path,
     session: str,
@@ -632,12 +686,15 @@ def _cmd_wt_clean(
 ) -> int:
     live_cwds = collect_live_cwds(session)
     candidates = clean_worktrees(repo_root, live_cwds, dry_run=True)
+    redacted = _stream_on(session)
+    shown_root = "" if redacted else str(repo_root)
+    extra: dict[str, Any] = {"redacted": True} if redacted else {}
 
     if not candidates:
         if use_json:
             print(
                 json.dumps(
-                    {"repo_root": str(repo_root), "dry_run": dry_run, "cleaned": []},
+                    {"repo_root": shown_root, "dry_run": dry_run, "cleaned": [], **extra},
                     indent=2,
                 )
             )
@@ -650,33 +707,24 @@ def _cmd_wt_clean(
             print(
                 json.dumps(
                     {
-                        "repo_root": str(repo_root),
+                        "repo_root": shown_root,
                         "dry_run": True,
-                        "cleaned": [
-                            {
-                                "path": str(c["path"]),
-                                "branch": c["branch"],
-                                "head": c["head"],
-                                "removed": False,
-                            }
-                            for c in candidates
-                        ],
+                        "cleaned": _clean_entries(candidates, removed=False, redacted=redacted),
+                        **extra,
                     },
                     indent=2,
                 )
             )
         else:
             for c in candidates:
-                b = c["branch"] or "(detached)"
-                print(f"[dry-run] Would remove worktree {c['path']} [{b}]")
+                print(f"[dry-run] Would remove {_clean_line(c, redacted)}")
         return 0
 
     if not yes:
         noun = "worktree" if len(candidates) == 1 else "worktrees"
         if sys.stdin.isatty():
             for c in candidates:
-                b = c["branch"] or "(detached)"
-                print(f"  {c['path']} [{b}]")
+                print(f"  {_clean_line(c, redacted)[len('worktree '):]}")
             try:
                 answer = (
                     input(f"Remove {len(candidates)} clean idle {noun}? [y/N]: ")
@@ -702,25 +750,17 @@ def _cmd_wt_clean(
         print(
             json.dumps(
                 {
-                    "repo_root": str(repo_root),
+                    "repo_root": shown_root,
                     "dry_run": False,
-                    "cleaned": [
-                        {
-                            "path": str(c["path"]),
-                            "branch": c["branch"],
-                            "head": c["head"],
-                            "removed": bool(c.get("removed", True)),
-                        }
-                        for c in cleaned
-                    ],
+                    "cleaned": _clean_entries(cleaned, removed=None, redacted=redacted),
+                    **extra,
                 },
                 indent=2,
             )
         )
     else:
         for c in cleaned:
-            b = c["branch"] or "(detached)"
-            print(f"Removed worktree {c['path']} [{b}]")
+            print(f"Removed {_clean_line(c, redacted)}")
     return 0
 
 
@@ -749,12 +789,13 @@ def cmd_wt(
     if action in ("list", "clean"):
         repo_root = find_repo_root(start_dir)
         if repo_root is None:
-            print(f"Error: Not inside a Git repository: {start_dir}", file=sys.stderr)
+            where = _stream_hidden() if _stream_on(session) else str(start_dir)
+            print(f"Error: Not inside a Git repository: {where}", file=sys.stderr)
             return 1
         repo_root = _resolve_main_repo_root(repo_root)
         use_json = bool(getattr(args, "json", False))
         if action == "list":
-            return _cmd_wt_list(repo_root, use_json=use_json)
+            return _cmd_wt_list(repo_root, use_json=use_json, redacted=_stream_on(session))
         return _cmd_wt_clean(
             repo_root,
             session,

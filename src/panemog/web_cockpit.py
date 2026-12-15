@@ -30,10 +30,10 @@ from panemog.layout import parse_terminal_command
 from panemog.peek import _build_state_map, tail_pane_output
 from panemog.redact import (
     is_redacted,
-    redact_text,
     redact_title,
     refresh_redacted_panes,
     set_redacted,
+    stream_scrubber,
 )
 from panemog.state import list_pane_states, log, normalize_pane_id
 from panemog.timing import format_elapsed, is_stalled, status_age_seconds
@@ -282,6 +282,7 @@ def build_cockpit_snapshot(
         redacted = bool(is_redacted(session))
     except Exception:
         redacted = False
+    scrub = stream_scrubber(effective_cfg) if redacted else None
 
     sound_enabled = _safe_is_sound_enabled(effective_cfg)
 
@@ -352,7 +353,7 @@ def build_cockpit_snapshot(
 
         if redacted:
             display_title = redact_title(raw_title, slot=slot, agent=agent)
-            tail_lines = [redact_text(ln) for ln in tail_lines]
+            tail_lines = [scrub(ln) for ln in tail_lines]
             display_cwd = ""
             display_prompt = ""
         else:

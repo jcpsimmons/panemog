@@ -310,6 +310,37 @@ def _toml_str(value: str) -> str:
     return json.dumps(value, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
+def _stream_on(args: Any, cfg: dict[str, Any]) -> bool:
+    """Stream privacy for preset views: args.session, then $ZELLIJ_SESSION_NAME, then config."""
+    from panemog.redact import stream_redacted
+
+    session = (
+        getattr(args, "session", None)
+        or os.environ.get("ZELLIJ_SESSION_NAME")
+        or cfg.get("grid", {}).get("session")
+    )
+    return stream_redacted(session)
+
+
+def _stream_preset(preset: dict[str, Any]) -> dict[str, Any]:
+    """Copy of ``preset`` with each slot folder replaced; agents and shape stay."""
+    from panemog.redact import STREAM_HIDDEN
+
+    out = dict(preset)
+    if isinstance(out.get("slot_cwds"), list):
+        out["slot_cwds"] = [STREAM_HIDDEN for _ in out["slot_cwds"]]
+    return out
+
+
+def _stream_toml(name: str, preset: dict[str, Any], redacted: bool) -> str:
+    text = format_preset_toml(name, preset)
+    if redacted and preset.get("slot_cwds"):
+        from panemog.redact import STREAM_OFF_HINT
+
+        text = f"# slot folders hidden in stream mode; {STREAM_OFF_HINT}\n{text}"
+    return text
+
+
 def format_preset_toml(name: str, preset: dict[str, Any]) -> str:
     """Format a preset dict as a clean ``[presets.<name>]`` TOML table."""
     validate_preset_name(name)
@@ -679,6 +710,13 @@ def cmd_preset(
         cfg = load_config(cfg_file)
         presets = list_presets(cfg)
         if getattr(args, "json", False):
+            if _stream_on(args, cfg):
+                masked = {
+                    k: _stream_preset(v) if isinstance(v, dict) else v
+                    for k, v in presets.items()
+                }
+                print(json.dumps({"presets": masked, "redacted": True}, indent=2))
+                return 0
             print(json.dumps({"presets": presets}, indent=2))
             return 0
         if not presets:
@@ -706,11 +744,16 @@ def cmd_preset(
         except KeyError:
             print(f"Preset {name!r} not found.", file=sys.stderr)
             return 1
+        redacted = _stream_on(args, cfg)
+        if redacted:
+            preset = _stream_preset(preset)
         if getattr(args, "json", False):
             payload = {"name": name, **preset}
+            if redacted:
+                payload["redacted"] = True
             print(json.dumps(payload, indent=2))
             return 0
-        sys.stdout.write(format_preset_toml(name, preset))
+        sys.stdout.write(_stream_toml(name, preset, redacted))
         return 0
 
     if action == "save":
@@ -737,7 +780,9 @@ def cmd_preset(
             )
             return 1
         if getattr(args, "dry_run", False):
-            sys.stdout.write(format_preset_toml(name, preset))
+            redacted = _stream_on(args, cfg)
+            shown = _stream_preset(preset) if redacted else preset
+            sys.stdout.write(_stream_toml(name, shown, redacted))
             return 0
         save_preset_to_toml(cfg_file, name, preset)
         pane_count = sum(len(r) for r in preset["rows"])

@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from panemog.config import load_config
+from panemog.config import format_pane_title, load_config
 from panemog.layout import parse_terminal_command
 from panemog.state import load_pane_state, normalize_pane_id, state_dir
 from panemog.timing import is_stalled
@@ -206,6 +206,100 @@ def same_width_mask(text: str) -> str:
     left = pad // 2
     right = pad - left
     return "[" + ("*" * left) + "REDACTED" + ("*" * right) + "]"
+
+
+STREAM_HIDDEN = "hidden in stream mode"
+STREAM_OFF_HINT = "run `mog redact off` to show it"
+
+# Pane record fields that name a folder, repo, branch or prompt: blanked in stream mode.
+_STREAM_HIDDEN_FIELDS = (
+    "cwd",
+    "cwd_name",
+    "branch",
+    "repo_root",
+    "main_repo_root",
+    "last_prompt",
+    "prompt",
+    "live_title",
+)
+# Pane record fields holding screen text or file lists: replaced in stream mode.
+_STREAM_HIDDEN_LISTS = ("preview", "tail_lines", "files")
+
+
+def stream_redacted(session: str | None) -> bool:
+    """Re-read stream privacy for a view; any failure to read it counts as off."""
+    try:
+        return bool(is_redacted(session))
+    except Exception:
+        return False
+
+
+def stream_label(
+    *,
+    slot: int | str | None = None,
+    agent: str = "",
+    pane_id: Any = "",
+) -> str:
+    """Return the masked pane title (``slot N · agent``), the same one pane headers use."""
+    eff_slot = slot if slot not in (None, "") else (normalize_pane_id(pane_id) or None)
+    return redact_title("", slot=eff_slot, agent=agent)
+
+
+def stream_scrubber(cfg: dict[str, Any] | None) -> Callable[[str], str]:
+    """Return the text filter for pane output in stream mode, including ``[redact] terms``.
+
+    It masks secrets, emails, home paths, hostnames and configured terms only, not
+    arbitrary client text, so views that can drop screen text should do that instead.
+    """
+    terms = collect_local_redact_terms(cfg)
+    return lambda text: redact_text(text, extra_terms=terms)
+
+
+def stream_query(query: str) -> str:
+    """Mask a typed search query so a real title typed as a query is not echoed."""
+    return "*" * len(str(query or ""))
+
+
+def mask_pane_record(
+    record: Mapping[str, Any],
+    *,
+    slot: int | str | None = None,
+    cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Return a copy of a pane record that is safe to draw in stream mode.
+
+    The title becomes the header mask, folder/repo/branch/prompt fields are blanked
+    and screen previews become one ``hidden in stream mode`` line. Pane ID, agent,
+    status and age stay as they are so the pane can still be picked.
+    """
+    out = dict(record)
+    agent = str(out.get("agent") or "").strip()
+    if agent == "-":
+        agent = ""
+    eff_slot = slot if slot not in (None, "") else out.get("slot")
+    label = stream_label(slot=eff_slot, agent=agent, pane_id=out.get("pane_id") or out.get("id") or "")
+    if "title" in out:
+        out["title"] = label
+    if "label" in out:
+        out["label"] = label
+    if "formatted_title" in out:
+        formatted = label
+        if cfg is not None and record.get("formatted_title") != record.get("title") and agent:
+            formatted = format_pane_title(cfg, agent, str(out.get("status") or ""), label)
+        out["formatted_title"] = formatted
+    for key in _STREAM_HIDDEN_FIELDS:
+        if key in out and out[key]:
+            out[key] = ""
+    if "git" in out:
+        out["git"] = None
+    for key in _STREAM_HIDDEN_LISTS:
+        if isinstance(out.get(key), list) and out[key]:
+            out[key] = [] if key == "files" else [STREAM_HIDDEN]
+    if isinstance(out.get("tail"), str) and out["tail"]:
+        out["tail"] = STREAM_HIDDEN
+    if isinstance(out.get("patch"), str) and out["patch"]:
+        out["patch"] = ""
+    return out
 
 
 def strip_unsafe_stream_args(cmd_list: Sequence[str]) -> list[str]:

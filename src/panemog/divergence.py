@@ -383,6 +383,101 @@ def format_branch_pane_title(node_id: str, title: str, status: str = "active") -
     return f"{prefix}{clean_title}"
 
 
+_STREAM_SAFE_AGENT_RE = re.compile(r"^[A-Za-z0-9_-]{1,16}$")
+# Node fields that carry prompts, model output or audit prose: dropped in stream mode.
+_STREAM_NODE_TEXT = (
+    "question",
+    "prompt",
+    "last_excerpt",
+    "parent_question",
+    "parent_excerpt",
+    "lane_reason",
+)
+# Node fields that name a folder, worktree or branch: blanked in stream mode.
+_STREAM_NODE_PATHS = ("cwd", "worktree_path", "worktree_branch")
+
+
+def stream_view_redacted(session: str | None) -> bool:
+    """Re-read stream privacy (``mog redact``) for a Divergence view; failures count as off."""
+    try:
+        from panemog.redact import stream_redacted
+
+        return stream_redacted(session)
+    except Exception:
+        return False
+
+
+def stream_node_label(node_id: str, agent: str = "") -> str:
+    """Masked node title for stream mode: the node ID plus a safe agent name, nothing else."""
+    clean_agent = str(agent or "").strip()
+    if _STREAM_SAFE_AGENT_RE.fullmatch(clean_agent):
+        return f"{node_id} · {clean_agent}"
+    return str(node_id)
+
+
+def mask_run_for_stream(run: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a deep copy of ``run`` that is safe to draw or print in stream mode.
+
+    Node titles become ``<node id> · <agent>``; prompts, questions, excerpts and audit
+    reasons are dropped; snippets become one ``hidden in stream mode`` line; folders,
+    worktree paths, branches and topic names are hidden. IDs, statuses, agents, turn
+    counts, tabs and pane IDs stay so every action still targets the right node.
+    """
+    from panemog.redact import STREAM_HIDDEN
+
+    out: dict[str, Any] = json.loads(json.dumps(run, default=str))
+    if out.get("root_cwd"):
+        out["root_cwd"] = ""
+    clusters = out.get("topic_clusters")
+    if isinstance(clusters, dict):
+        out["topic_clusters"] = {str(k): f"topic {k}" for k in clusters}
+    nodes = out.get("nodes")
+    if not isinstance(nodes, dict):
+        return out
+    for nid, node in nodes.items():
+        if not isinstance(node, dict):
+            continue
+        had_text = any(
+            str(node.get(key) or "").strip() for key in ("snippet", "last_excerpt", "prompt")
+        )
+        node["title"] = stream_node_label(str(nid), str(node.get("agent") or ""))
+        if "snippet" in node or had_text:
+            node["snippet"] = STREAM_HIDDEN if had_text else ""
+        for key in _STREAM_NODE_TEXT + _STREAM_NODE_PATHS:
+            if node.get(key):
+                node[key] = ""
+        if node.get("topic"):
+            node["topic"] = f"topic {node.get('cluster_id', '?')}"
+        pending = node.get("pending_split")
+        if isinstance(pending, dict):
+            masked_pending: dict[str, Any] = dict(pending)
+            if masked_pending.get("question"):
+                masked_pending["question"] = ""
+            for slot in ("A", "B"):
+                choice = masked_pending.get(slot)
+                if isinstance(choice, dict):
+                    masked_pending[slot] = {**choice, "title": f"Path {slot}", "prompt": ""}
+            node["pending_split"] = masked_pending
+    return out
+
+
+def stream_view_run(run: Mapping[str, Any], session: str | None = None) -> tuple[bool, Mapping[str, Any]]:
+    """Return ``(redacted, run to draw)``: the masked copy under stream privacy, else ``run``."""
+    if not run:
+        return False, run
+    sess = session if session is not None else str(run.get("session") or "") or None
+    if stream_view_redacted(sess):
+        return True, mask_run_for_stream(run)
+    return False, run
+
+
+def _shown_branch_title(session: str | None, node_id: str, title: str, status: str = "active") -> str:
+    """Pane title for a branch pane; under stream privacy the task title is replaced."""
+    if stream_view_redacted(session):
+        return format_branch_pane_title(node_id, "branch", status)
+    return format_branch_pane_title(node_id, title, status)
+
+
 def render_divergence_directive(
     node_id: str,
     depth: int,
@@ -1061,7 +1156,7 @@ def execute_split(
     # 1) Choice A continues in-place inside existing pane.
     if parent_pane:
         a_title = format_branch_pane_title(child_a, prep["choice_a"]["title"], "active")
-        rename_pane(session, parent_pane, a_title)
+        rename_pane(session, parent_pane, _shown_branch_title(session, child_a, prep["choice_a"]["title"]))
         if pane_spawner is None or "PANEMOG_STATE_DIR" in os.environ:
             a_pane_st = dict(load_pane_state(session, parent_pane) or {})
             a_pane_st["title"] = a_title
@@ -1087,7 +1182,7 @@ def execute_split(
     b_cwd, b_wt_branch = _create_branch_worktree(run, parent_cwd, child_b)
     tab_name, tab_index, needs_new_tab = _pick_live_tab(session, prep["panes_per_tab"], run)
     branch_cmd = resolve_panemog_argv(panemog_bin, "diverge", "_branch", "--run", run_id, "--node", child_b)
-    b_title = format_branch_pane_title(child_b, prep["choice_b"]["title"], "active")
+    b_title = _shown_branch_title(session, child_b, prep["choice_b"]["title"])
 
     spawn_tab = tab_spawner or new_tab
     spawn_pane = pane_spawner or new_pane
@@ -1196,7 +1291,7 @@ def toggle_pause_branch(run_id: str, node_id: str) -> str:
 
     _, (nxt, session, pid, title) = update_run(run_id, _flip)
     if session and pid:
-        rename_pane(session, pid, format_branch_pane_title(node_id, title, nxt))
+        rename_pane(session, pid, _shown_branch_title(session, node_id, title, nxt))
     return nxt
 
 
@@ -1250,14 +1345,15 @@ def crown_branch(
         for pid in info["losers"]:
             closer(session, pid)
     if info["winner_pane"]:
-        rename_pane(session, info["winner_pane"], format_branch_pane_title(node_id, info["winner_title"], "crowned"))
+        rename_pane(session, info["winner_pane"], _shown_branch_title(session, node_id, info["winner_title"], "crowned"))
         if session and info["winner_tab"]:
             go_to_tab_name(session, info["winner_tab"])
             focus_pane_id(session, info["winner_pane"])
 
     from panemog.divergence_render import render_and_save_run
 
-    rendered = render_and_save_run(run, fmt="all", open_png=open_graphic)
+    _, shown_run = stream_view_run(run, session or None)
+    rendered = render_and_save_run(shown_run, fmt="all", open_png=open_graphic)
     return {"run": run, "rendered": rendered, "closed_losers": len(info["losers"])}
 
 
@@ -1436,7 +1532,7 @@ def merge_branches(
     tab_index = prep["tab_index"]
     m_cwd, m_wt_branch = _create_branch_worktree(run, prep["cwd"], merge_id)
     branch_cmd = resolve_panemog_argv(panemog_bin, "diverge", "_branch", "--run", run_id, "--node", merge_id)
-    m_pane_title = format_branch_pane_title(merge_id, prep["m_title"], "active")
+    m_pane_title = _shown_branch_title(session, merge_id, prep["m_title"])
 
     spawn_tab = tab_spawner or new_tab
     spawn_pane = pane_spawner or new_pane
@@ -1746,7 +1842,7 @@ def handle_divergence_stop(
 
     run, (should_split, new_status, title, live_capped) = update_run(str(run["run_id"]), _record_turn)
     if new_status == "waiting_split" and pane_id:
-        rename_pane(session, pane_id, format_branch_pane_title(node_id, title, "waiting_split"))
+        rename_pane(session, pane_id, _shown_branch_title(session, node_id, title, "waiting_split"))
     if should_split and proposal:
         return execute_split(str(run["run_id"]), node_id, proposal=proposal, panemog_bin=panemog_bin, cfg=cfg)
     from panemog.divergence_audit import maybe_spawn_divergence_audit
@@ -1854,7 +1950,11 @@ def _exec_harness_in_pane(
         }
         transition_status(st, "working", now=now)
         save_pane_state(session, pane_id, st)
-        rename_pane(session, pane_id, title)
+        rename_pane(
+            session,
+            pane_id,
+            format_branch_pane_title(node_id, "branch") if stream_view_redacted(session) else title,
+        )
     if agent == "agy" or uses_generic_watcher(agent, cfg):
         ensure_agy_watcher("mog", session)
 
@@ -2298,6 +2398,12 @@ def cmd_diverge(args: argparse.Namespace, *, panemog_bin: str = "mog") -> int:
             use_llm=not bool(getattr(args, "heuristic", False)),
             force=bool(getattr(args, "force", False)),
         )
+        if stream_view_redacted(str(run_data.get("session") or "") or session or None):
+            res = {
+                **res,
+                "clusters": {str(k): f"topic {k}" for k in (res.get("clusters") or {})},
+                "redacted": True,
+            }
         if getattr(args, "json", False):
             sys.stdout.write(json.dumps(res, indent=2) + "\n")
         else:
@@ -2334,6 +2440,8 @@ def cmd_diverge(args: argparse.Namespace, *, panemog_bin: str = "mog") -> int:
             if not run_data:
                 print("Error: No active Divergence run found (try `mog diverge 3d --demo --png <path>`).", file=sys.stderr)
                 return 1
+            if demo is None:
+                _, run_data = stream_view_run(run_data)
             cols_req = int(getattr(args, "width", 100) or 100)
             rows_req = int(getattr(args, "height", 26) or 26)
             if cols_req == 100 and rows_req == 26:
@@ -2359,6 +2467,8 @@ def cmd_diverge(args: argparse.Namespace, *, panemog_bin: str = "mog") -> int:
             if not run_data:
                 print("Error: No active Divergence run found (try `mog diverge 3d --demo --static`).", file=sys.stderr)
                 return 1
+            if demo is None:
+                _, run_data = stream_view_run(run_data)
             print(
                 render_3d_ansi(
                     run_data,
@@ -2392,7 +2502,11 @@ def cmd_diverge(args: argparse.Namespace, *, panemog_bin: str = "mog") -> int:
     if action == "list":
         runs = list_runs()
         if getattr(args, "json", False):
-            sys.stdout.write(json.dumps(runs, indent=2) + "\n")
+            shown_runs: list[Any] = []
+            for r in runs:
+                redacted_r, shown_r = stream_view_run(r)
+                shown_runs.append({**shown_r, "redacted": True} if redacted_r else shown_r)
+            sys.stdout.write(json.dumps(shown_runs, indent=2) + "\n")
             return 0
         if not runs:
             print("No Divergence runs found.")
@@ -2416,8 +2530,9 @@ def cmd_diverge(args: argparse.Namespace, *, panemog_bin: str = "mog") -> int:
             return 1
         from panemog.divergence_render import render_and_save_run
 
+        _, shown = stream_view_run(run)
         res = render_and_save_run(
-            run,
+            shown,
             fmt=str(getattr(args, "format", "all") or "all"),
             open_png=bool(getattr(args, "open", False)),
             color=not bool(getattr(args, "no_color", False)),
@@ -2504,13 +2619,15 @@ def cmd_diverge(args: argparse.Namespace, *, panemog_bin: str = "mog") -> int:
         print("Error: No active Divergence run found.", file=sys.stderr)
         return 1
 
+    redacted_view, shown_run = stream_view_run(run)
     if action == "status":
         if getattr(args, "json", False):
-            sys.stdout.write(json.dumps(run, indent=2) + "\n")
+            payload = {**shown_run, "redacted": True} if redacted_view else shown_run
+            sys.stdout.write(json.dumps(payload, indent=2) + "\n")
             return 0
         from panemog.divergence_render import render_tree_ansi
 
-        print(render_tree_ansi(run, color=sys.stdout.isatty()))
+        print(render_tree_ansi(shown_run, color=sys.stdout.isatty()))
         return 0
 
     if not nid:
@@ -2535,10 +2652,20 @@ def cmd_diverge(args: argparse.Namespace, *, panemog_bin: str = "mog") -> int:
                 proposal=prop,
                 panemog_bin=panemog_bin,
             )
+        if redacted_view:
+            # Prompts were typed on the command line; do not echo them or their titles.
+            out_obj["pending_split"] = {
+                **{k: v for k, v in prop.items() if k not in ("question", "A", "B")},
+                "question": "",
+                "A": {"title": "Path A", "prompt": ""},
+                "B": {"title": "Path B", "prompt": ""},
+            }
+            out_obj["redacted"] = True
         if getattr(args, "json", False):
             sys.stdout.write(json.dumps(out_obj, indent=2) + "\n")
         else:
-            print(f"Steered [{nid}]: A='{prop['A']['title']}' | B='{prop['B']['title']}'")
+            shown_prop = out_obj["pending_split"]
+            print(f"Steered [{nid}]: A='{shown_prop['A']['title']}' | B='{shown_prop['B']['title']}'")
         return 0
 
     if action == "split":

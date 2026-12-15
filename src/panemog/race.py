@@ -1450,6 +1450,54 @@ def _resolve_race_action(
     )
 
 
+# Race result keys that name a repo, worktree, branch or prompt, or carry test output.
+_STREAM_BLANK_KEYS = frozenset(
+    {"repo_root", "worktree", "branch", "winner_branch", "cwd", "base_root"}
+)
+_STREAM_HIDE_KEYS = frozenset({"prompt", "stdout_tail", "stderr_tail", "merge_message"})
+
+
+def _stream_mask_race(value: Any) -> Any:
+    """Return a stream-safe copy of a race result: no paths, branches, prompt or test output.
+
+    Counts, agents, pane IDs, verdicts and timings stay. The race on disk is untouched.
+    """
+    from panemog.redact import STREAM_HIDDEN
+
+    if isinstance(value, list):
+        return [_stream_mask_race(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    out: dict[str, Any] = {}
+    for key, val in value.items():
+        if key in _STREAM_BLANK_KEYS and isinstance(val, str):
+            out[key] = ""
+        elif key in _STREAM_HIDE_KEYS and isinstance(val, str):
+            out[key] = STREAM_HIDDEN if val else val
+        elif key == "errors" and isinstance(val, list):
+            out[key] = [STREAM_HIDDEN for _ in val]
+        else:
+            out[key] = _stream_mask_race(val)
+    return out
+
+
+def _emit_race_result(
+    res: dict[str, Any],
+    printer: Callable[[dict[str, Any]], None],
+    *,
+    session: str,
+    as_json: bool,
+) -> None:
+    from panemog.redact import stream_redacted
+
+    if stream_redacted(session):
+        res = {**_stream_mask_race(res), "redacted": True} if as_json else _stream_mask_race(res)
+    if as_json:
+        print(json.dumps(res, indent=2))
+    else:
+        printer(res)
+
+
 def _emit_error(session: str, msg: str, *, as_json: bool) -> None:
     if as_json:
         print(json.dumps({"session": session, "ok": False, "error": msg}, indent=2))
@@ -1465,9 +1513,8 @@ def _print_start_human(result: dict[str, Any]) -> None:
     )
     for c in result["contestants"]:
         pane_part = f" -> {c['pane_id']}" if c.get("pane_id") else ""
-        print(
-            f"  [{c['index']}] {c['agent']:<8} {c['branch']}{pane_part} ({c['worktree']})"
-        )
+        wt_part = f" ({c['worktree']})" if c["worktree"] else ""
+        print(f"  [{c['index']}] {c['agent']:<8} {c['branch'] or '-'}{pane_part}{wt_part}")
 
 
 def _print_status_human(status: dict[str, Any]) -> None:
@@ -1491,7 +1538,7 @@ def _print_status_human(status: dict[str, Any]) -> None:
         pane_disp = c["pane_id"] or "-"
         print(
             f"{c['index']:<3} {c['agent']:<8} {pane_disp:<12} {c['pane_status']:<9} "
-            f"{diff_str:<16} {judge_str:<14} {c['branch']}"
+            f"{diff_str:<16} {judge_str:<14} {c['branch'] or '-'}"
         )
 
 
@@ -1510,26 +1557,32 @@ def _print_judge_human(result: dict[str, Any]) -> None:
             not r["ok"] for r in result["ranked"] if r["index"] != rec["index"]
         )
         verdict_note = "(mogged the field)" if others_failed else "(clean frame)"
-        print(f"Recommended winner: [{rec['index']}] {rec['agent']} ({rec['branch']}) {verdict_note}")
+        branch_part = f" ({rec['branch']})" if rec.get("branch") else ""
+        print(f"Recommended winner: [{rec['index']}] {rec['agent']}{branch_part} {verdict_note}")
 
 
 def _print_pick_human(result: dict[str, Any]) -> None:
     w = result["winner"]
     if result.get("dry_run"):
         dirty_note = " (WARNING: repo has uncommitted changes)" if result.get("repo_dirty") else ""
+        branch_part = f" ({w['branch']})" if w["branch"] else ""
+        into_part = f" into {result['repo_root']}" if result["repo_root"] else ""
         print(
-            f"[dry-run] Would merge winner [{w['index']}] {w['agent']} "
-            f"({w['branch']}) into {result['repo_root']}{dirty_note}"
+            f"[dry-run] Would merge winner [{w['index']}] {w['agent']}"
+            f"{branch_part}{into_part}{dirty_note}"
         )
         for loser in result.get("cleaned_losers") or []:
-            print(f"[dry-run] Would clean loser [{loser['index']}] {loser['branch']}")
+            loser_branch = f" {loser['branch']}" if loser["branch"] else ""
+            print(f"[dry-run] Would clean loser [{loser['index']}]{loser_branch}")
         return
 
     commit_part = f" [{result['merge_commit']}]" if result.get("merge_commit") else ""
-    print(f"Merged race winner [{w['index']}] {w['agent']} ({w['branch']}){commit_part}")
+    branch_part = f" ({w['branch']})" if w["branch"] else ""
+    print(f"Merged race winner [{w['index']}] {w['agent']}{branch_part}{commit_part}")
     if w.get("dirty"):
+        wt_note = f" {w['worktree']}" if w["worktree"] else ""
         print(
-            f"Note: winner worktree {w['worktree']} still has uncommitted changes.",
+            f"Note: winner worktree{wt_note} still has uncommitted changes.",
             file=sys.stderr,
         )
     if result.get("cleaned_losers"):
@@ -1590,18 +1643,12 @@ def cmd_race(args: argparse.Namespace) -> int:
                 stagger_ms=getattr(args, "stagger_ms", 150),
                 config_override=config_arg,
             )
-            if as_json:
-                print(json.dumps(res, indent=2))
-            else:
-                _print_start_human(res)
+            _emit_race_result(res, _print_start_human, session=session, as_json=as_json)
             return 0
 
         if action == "status":
             res = race_status(cfg, session, race_id=race_id)
-            if as_json:
-                print(json.dumps(res, indent=2))
-            else:
-                _print_status_human(res)
+            _emit_race_result(res, _print_status_human, session=session, as_json=as_json)
             return 0
 
         if action == "judge":
@@ -1612,10 +1659,7 @@ def cmd_race(args: argparse.Namespace) -> int:
                 test_cmd=getattr(args, "test_cmd", None),
                 timeout=getattr(args, "timeout", 120.0),
             )
-            if as_json:
-                print(json.dumps(res, indent=2))
-            else:
-                _print_judge_human(res)
+            _emit_race_result(res, _print_judge_human, session=session, as_json=as_json)
             return 0 if res.get("any_passed") else 1
 
         if action == "pick":
@@ -1627,10 +1671,7 @@ def cmd_race(args: argparse.Namespace) -> int:
                 clean_losers=bool(getattr(args, "clean_losers", False)),
                 dry_run=dry_run,
             )
-            if as_json:
-                print(json.dumps(res, indent=2))
-            else:
-                _print_pick_human(res)
+            _emit_race_result(res, _print_pick_human, session=session, as_json=as_json)
             return 0
 
         if action == "clean":
@@ -1640,10 +1681,7 @@ def cmd_race(args: argparse.Namespace) -> int:
                 race_id=race_id,
                 force=bool(getattr(args, "force", False)),
             )
-            if as_json:
-                print(json.dumps(res, indent=2))
-            else:
-                _print_clean_human(res)
+            _emit_race_result(res, _print_clean_human, session=session, as_json=as_json)
             return 1 if res.get("errors") else 0
     except ValueError as exc:
         _emit_error(session, str(exc), as_json=as_json)
