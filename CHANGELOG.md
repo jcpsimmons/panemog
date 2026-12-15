@@ -18,6 +18,7 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - Brief app switches no longer restart the eye tracker; it stops only after two minutes in the background.
 
 ### Fixed
+- Stream privacy mode (`mog redact on`, `mog --stream`) no longer shows the real task title or branch in pane headers during WAIT/READY flashes, after a click or zoom clears a flash, in the macOS waiting notification, or on new worktree, fork, restored and template panes. The pickers and dashboards (`mog top`, `inbox`, `focus`, `next`, `diff`, `close`) still show real titles.
 - `mog` with no supported agent installed now stops with a short message and exit code 1 instead of opening six dead panes (`--dry-run` still prints the layout).
 - A missing Zellij now prints a two-line install hint (`brew install zellij` on macOS, https://zellij.dev elsewhere) and exits 1 instead of a Python traceback.
 - Hooks run faster: about 31 ms per agent event instead of 41 ms, from skipping argparse and loading rarely used modules only when needed.
