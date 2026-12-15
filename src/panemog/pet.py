@@ -59,6 +59,7 @@ from panemog.pet_quips import (
     QUIP_CATEGORIES,
     compose_window_quip,
     pick_quip,
+    stream_safe_states,
     total_quip_count,
 )
 from panemog.pet_eye import (
@@ -322,6 +323,16 @@ def _pane_sort_key(pane: dict[str, Any]) -> tuple[int, int, int, str]:
         px = 0
     norm = _pane_id(pane)
     return (py, px, 0 if norm.isdigit() else 1, norm.zfill(8) if norm.isdigit() else norm)
+
+
+def _stream_redacted(session: str | None) -> bool:
+    """Stream privacy (``mog redact``) for the pet; a failed read counts as off."""
+    try:
+        from panemog.redact import stream_redacted
+
+        return stream_redacted(session)
+    except Exception:
+        return False
 
 
 def select_pet_target(
@@ -1171,6 +1182,7 @@ def run_pet_daemon(
     cached_panes: list[dict[str, Any]] = []
     cached_tabs: list[dict[str, Any]] = []
     cached_states: dict[str, dict[str, Any]] = {}
+    pet_states: dict[str, dict[str, Any]] = {}
     cached_wt_pane: dict[str, Any] | None = None
 
     last_flags_ts = -1.0
@@ -1283,6 +1295,11 @@ def run_pet_daemon(
                     cached_panes = list_panes(session)
                     cached_tabs = list_tabs(session)
                     cached_states = _build_state_map(list_pane_states(session))
+                    # Stream privacy is re-read with each state refresh; the pet only
+                    # ever sees titles, folders and prompts when it is off.
+                    pet_states = (
+                        stream_safe_states(cached_states) if _stream_redacted(session) else cached_states
+                    )
                     last_panes_ts = now
 
                 cur_alerts = {
@@ -1327,7 +1344,7 @@ def run_pet_daemon(
                 target = brain.step(
                     target,
                     panes=cached_panes,
-                    states=cached_states,
+                    states=pet_states,
                     win_rect=front_rect,
                     now_mono=now,
                 )
@@ -1349,7 +1366,7 @@ def run_pet_daemon(
                 payload["win_y"] = round(float(front_rect[1]), 1)
                 payload["win_w"] = round(float(front_rect[2]), 1)
                 payload["win_h"] = round(float(front_rect[3]), 1)
-                payload["cities"] = build_pane_cities(cached_panes, cached_states)
+                payload["cities"] = build_pane_cities(cached_panes, pet_states)
 
             for opt_key in (
                 "anim",
@@ -1411,7 +1428,7 @@ def run_pet_daemon(
                         brain._memory_dirty = True
                     elif cat in ("window", "any"):
                         line = compose_window_quip(
-                            cached_states,
+                            pet_states,
                             panes=cached_panes,
                             mood=str(target.get("mood") or "idle"),
                             overdrive=bool(target.get("overdrive")),
@@ -1761,6 +1778,8 @@ def cmd_pet(args: argparse.Namespace) -> int:
                 live_states = list_pane_states(session)
             except Exception:
                 live_states = []
+            if _stream_redacted(session):
+                live_states = stream_safe_states(live_states)
             text = compose_window_quip(live_states)
         else:
             text = pick_quip(cat)

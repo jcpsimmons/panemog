@@ -14,6 +14,7 @@ from panemog.config import load_config
 from panemog.history import record_event
 from panemog.layout import parse_terminal_command
 from panemog.peek import resolve_single_pane, strip_ansi, tail_pane_output
+from panemog.redact import STREAM_HIDDEN, mask_pane_record, stream_query, stream_redacted
 from panemog.sender import (
     STATUS_TARGETS,
     format_terminal_pane_id,
@@ -737,6 +738,32 @@ def _emit_error(session: str, msg: str, *, as_json: bool) -> None:
         print(f"Error: {msg}", file=sys.stderr)
 
 
+def _stream_relay_result(session: str, result: dict[str, Any]) -> dict[str, Any]:
+    """Relay result as printed in stream mode: slot labels, no folder, screen or payload."""
+    state_map = _build_state_map(list_pane_states(session))
+
+    def _mask(rec: dict[str, Any]) -> dict[str, Any]:
+        pid = normalize_pane_id(rec.get("norm_id") or rec.get("pane_id") or "")
+        return mask_pane_record(rec, slot=state_map.get(pid, {}).get("slot"))
+
+    shown = dict(result)
+    shown["source"] = _mask(result["source"])
+    shown["destinations"] = [_mask(d) for d in result["destinations"]]
+    if result.get("lines"):
+        shown["lines"] = [STREAM_HIDDEN]
+    shown["payload"] = STREAM_HIDDEN
+    shown["redacted"] = True
+    return shown
+
+
+def _stream_error(msg: str, targets: Sequence[str | None]) -> str:
+    """Mask typed targets echoed in an error message."""
+    for target in targets:
+        if target:
+            msg = msg.replace(repr(target), repr(stream_query(target)))
+    return msg
+
+
 def cmd_relay(args: argparse.Namespace) -> int:
     """Execute the ``mog relay`` CLI subcommand."""
     cfg = load_config(getattr(args, "config", None))
@@ -777,8 +804,15 @@ def cmd_relay(args: argparse.Namespace) -> int:
             force=force,
         )
     except (ValueError, RuntimeError) as exc:
-        _emit_error(session, str(exc), as_json=as_json)
+        msg = str(exc)
+        if stream_redacted(session):
+            msg = _stream_error(msg, [src_target, dst_target])
+        _emit_error(session, msg, as_json=as_json)
         return 1
+
+    # The real payload was sent above; only what is printed is masked.
+    if stream_redacted(session):
+        result = _stream_relay_result(session, result)
 
     if as_json:
         print(json.dumps(result, indent=2))

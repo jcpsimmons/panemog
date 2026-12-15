@@ -16,6 +16,7 @@ from typing import Any, TextIO
 
 from panemog.config import format_pane_title, load_config
 from panemog.layout import parse_terminal_command
+from panemog.redact import mask_pane_record, stream_redacted
 from panemog.state import (
     delete_pane_state,
     list_pane_states,
@@ -32,6 +33,25 @@ from panemog.zellij import (
 
 BLOCKED_STATUSES = frozenset({"working", "waiting"})
 VALID_STATUSES = frozenset({"working", "idle", "waiting", "fresh"})
+
+
+def _stream_rows(
+    cfg: dict[str, Any] | None,
+    state_map: dict[str, dict[str, Any]],
+    rows: Sequence[dict[str, Any]],
+    redacted: bool,
+) -> list[dict[str, Any]]:
+    """Return the rows to print: masked with the header's slot label under stream privacy."""
+    if not redacted:
+        return list(rows)
+    return [
+        mask_pane_record(
+            r,
+            slot=state_map.get(normalize_pane_id(r.get("norm_id") or r.get("pane_id") or ""), {}).get("slot"),
+            cfg=cfg,
+        )
+        for r in rows
+    ]
 
 
 def _build_state_map(
@@ -507,13 +527,15 @@ def run_close_picker(
         return 0
 
     fresh_rows = [r for r in rows if r["status"] == "fresh"]
+    # Keys act on the real records in `rows`; the menu prints `shown`.
+    shown = _stream_rows(cfg, state_map, rows, stream_redacted(session))
     lines: list[str] = [f"panemog · close pane ({session})", ""]
     if fresh_rows:
         lines.append(
             f"  [f] Sweep all fresh (○ new session) panes ({len(fresh_rows)})"
         )
         lines.append("")
-    for idx, row in enumerate(rows):
+    for idx, row in enumerate(shown):
         lines.append(_format_picker_row(cfg, idx, row))
     lines.append("")
     max_num = min(9, len(rows))
@@ -564,7 +586,7 @@ def run_close_picker(
                 continue
             chosen = rows[idx]
             if chosen["status"] in BLOCKED_STATUSES:
-                desc = chosen["title"] or chosen["agent"]
+                desc = shown[idx]["title"] or chosen["agent"]
                 stream.write(
                     f"Pane {chosen['pane_id']} ({desc}) is {chosen['status']}. "
                     "Close anyway? [y/N] "
@@ -693,7 +715,9 @@ def cmd_close(
         force=force,
         include_untracked=include_untracked,
     )
-    blocked_rows = [_blocked_entry(r) for r in blocked]
+    redacted = stream_redacted(session)
+    state_map = _build_state_map(states)
+    blocked_rows = _stream_rows(cfg, state_map, [_blocked_entry(r) for r in blocked], redacted)
 
     if not to_close and not blocked:
         if fresh_only:
@@ -812,6 +836,7 @@ def cmd_close(
         return 1
 
     all_ok = all(r["ok"] for r in results)
+    results = _stream_rows(cfg, state_map, results, redacted)
     if as_json:
         _print_json(
             {

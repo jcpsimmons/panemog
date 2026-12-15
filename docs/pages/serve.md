@@ -19,7 +19,7 @@ Binding and auth:
 - The default is loopback only. `--host` changes the address, so passing something other than `127.0.0.1` exposes the cockpit to that network and the token is then the only guard.
 - `--tailscale` binds to this machine's Tailscale IPv4 address instead, and falls back to `127.0.0.1` with a warning when none is found.
 - The token is accepted as `Authorization: Bearer <token>`, as `?token=` in the URL, or from the cookie the page sets when you open the tokened URL. `--token` pins your own, and `--no-auth` removes it (not recommended outside localhost).
-- Privacy mode carries over: with `mog redact on`, titles, paths and pane tails in the cockpit are masked too.
+- Privacy mode carries over: with `mog redact on`, titles become slot labels and paths and prompts are dropped. Pane tails go through the stream text filter, which masks secrets, paths and your `[redact] terms` but not other text (see [Stream privacy](/docs/stream)).
 
 Endpoints:
 

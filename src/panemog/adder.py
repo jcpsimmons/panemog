@@ -155,6 +155,12 @@ def cmd_add(
                 floating=floating,
                 binary="zellij",
             )
+        from panemog.redact import STREAM_HIDDEN, STREAM_OFF_HINT, stream_redacted
+
+        if stream_redacted(session):
+            # The command carries --cwd; print what would happen without the folder.
+            print(f"[dry-run] Would add {agent} pane in slot {slot} (command {STREAM_HIDDEN}; {STREAM_OFF_HINT})")
+            return 0
         print(shlex.join(full_cmd))
         return 0
 

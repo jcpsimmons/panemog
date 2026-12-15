@@ -29,6 +29,7 @@ from panemog.divergence import (
     prune_branch,
     steer_pending_split,
     stop_divergence_run,
+    stream_view_run,
     toggle_pause_branch,
     zoom_ipc_path,
 )
@@ -1160,6 +1161,7 @@ def run_zoom_tui(
     hit_rects: dict[tuple[int, int, int, int], str] = {}
     ordered: list[str] = []
     run: Mapping[str, Any] = {}
+    raw_run: Mapping[str, Any] = {}
 
     def _write(s: str) -> None:
         sys.stdout.write(s)
@@ -1189,7 +1191,11 @@ def run_zoom_tui(
                     ctrl.apply_ipc(ipc)
                     dirty = True
 
-            run = local_demo if local_demo is not None else load_session_run(session)
+            raw_run = local_demo if local_demo is not None else load_session_run(session)
+            # Re-read stream privacy every frame: draw, filter and steer from the masked
+            # copy; actions below still use IDs (and `raw_run` for pane focus).
+            # The demo tree is sample data and is never masked.
+            run = raw_run if local_demo is not None else stream_view_run(raw_run, session)[1]
             term = shutil.get_terminal_size((100, 30))
             w = max(48, term.columns)
             h = max(14, term.lines)
@@ -1402,7 +1408,7 @@ def run_zoom_tui(
                         return 0
                 elif action == "dive" and ctrl.selected_id:
                     if local_demo is None:
-                        focus_branch_node(run, ctrl.selected_id)
+                        focus_branch_node(raw_run, ctrl.selected_id)
                         if not persistent:
                             return 0
                     else:

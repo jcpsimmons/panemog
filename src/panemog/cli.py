@@ -54,7 +54,9 @@ from panemog.pty_redact import run_pty_redacted_proxy
 from panemog.redact import (
     collect_local_redact_terms,
     is_redacted,
+    mask_pane_record,
     set_redacted,
+    stream_redacted,
     strip_unsafe_stream_args,
 )
 from panemog.splash import play_splash, should_play_splash
@@ -265,8 +267,18 @@ def _cmd_status(args: argparse.Namespace) -> int:
         for pid, st in sorted(states.items()):
             rows.append(_build_status_row(cfg, pid, st, now=now, git_cache=git_cache))
 
+    redacted = stream_redacted(session)
+    if redacted:
+        rows = [
+            mask_pane_record(r, slot=(states.get(r["pane_id"]) or states.get(f"terminal_{r['pane_id']}") or {}).get("slot"))
+            for r in rows
+        ]
+
     if args.json:
-        print(json.dumps({"session": session, "panes": rows}, indent=2))
+        payload: dict[str, Any] = {"session": session, "panes": rows}
+        if redacted:
+            payload["redacted"] = True
+        print(json.dumps(payload, indent=2))
         return 0
 
     if not rows:

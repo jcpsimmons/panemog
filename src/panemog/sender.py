@@ -357,26 +357,39 @@ def cmd_send(args: argparse.Namespace) -> int:
             }
         )
 
-    if use_json:
-        print(
-            json.dumps(
-                {
-                    "session": session,
-                    "dry_run": dry_run,
-                    "text": text,
-                    "press_enter": press_enter,
-                    "panes": results,
-                },
-                indent=2,
+    # The text went to the real panes above; what is printed is masked in stream mode.
+    from panemog.redact import STREAM_HIDDEN, mask_pane_record, stream_redacted
+
+    redacted = stream_redacted(session)
+    shown_text = text
+    if redacted:
+        shown_text = STREAM_HIDDEN
+        results = [
+            mask_pane_record(
+                r, slot=state_map.get(normalize_pane_id(r["pane_id"]), {}).get("slot")
             )
-        )
+            for r in results
+        ]
+
+    if use_json:
+        payload: dict[str, Any] = {
+            "session": session,
+            "dry_run": dry_run,
+            "text": shown_text,
+            "press_enter": press_enter,
+            "panes": results,
+        }
+        if redacted:
+            payload["redacted"] = True
+        print(json.dumps(payload, indent=2))
         return 0 if all_ok else 1
 
     if dry_run:
         noun = "pane" if len(results) == 1 else "panes"
         enter_desc = "yes" if press_enter else "no"
         print(
-            f"[dry-run] Would send to {len(results)} {noun} (enter={enter_desc}): {text!r}"
+            f"[dry-run] Would send to {len(results)} {noun} (enter={enter_desc}): "
+            + (f"({shown_text})" if redacted else repr(text))
         )
         for r in results:
             label = f"{r['agent']}, {r['status']}" if r["agent"] != "-" else r["status"]

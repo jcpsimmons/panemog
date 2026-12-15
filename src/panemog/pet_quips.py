@@ -703,6 +703,35 @@ def _fit64(text: str) -> str:
     return (clipped or clean[:61].rstrip()) + "..."
 
 
+_STREAM_STATE_FIELDS = ("title", "cwd", "last_prompt")
+
+
+def stream_safe_states(
+    states: Mapping[str, Mapping[str, Any]] | Sequence[Mapping[str, Any]] | None,
+) -> Any:
+    """Copy pane states without titles, folders or prompt history, for stream mode.
+
+    Quips, city labels and alert badges then fall back to their generic wording.
+    """
+
+    def _clean(st: Mapping[str, Any]) -> dict[str, Any]:
+        out = dict(st)
+        for key in _STREAM_STATE_FIELDS:
+            if key in out:
+                out[key] = ""
+        if "history" in out:
+            out["history"] = []
+        if isinstance(out.get("job"), Mapping):
+            out["job"] = {k: v for k, v in out["job"].items() if k != "prompt"}
+        return out
+
+    if isinstance(states, Mapping):
+        return {k: _clean(v) if isinstance(v, Mapping) else v for k, v in states.items()}
+    if not states:
+        return states
+    return [_clean(v) if isinstance(v, Mapping) else v for v in states]
+
+
 def summarize_window_context(
     states: Mapping[str, Mapping[str, Any]] | Sequence[Mapping[str, Any]] | None,
     panes: Sequence[Mapping[str, Any]] = (),

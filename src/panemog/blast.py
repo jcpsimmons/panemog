@@ -18,6 +18,7 @@ from panemog import zellij as _zellij_mod
 from panemog.config import load_config
 from panemog.history import record_event
 from panemog.layout import parse_terminal_command
+from panemog.redact import STREAM_HIDDEN, mask_pane_record, stream_redacted
 from panemog.sender import format_terminal_pane_id, send_to_pane
 from panemog.state import list_pane_states, normalize_pane_id
 from panemog.zellij import list_panes
@@ -400,12 +401,28 @@ def _parse_selection_spec(spec: str, count: int) -> list[int]:
     return sorted(selected)
 
 
+def _stream_rows(session: str | None, rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rows as printed in stream mode: header slot label, no folder."""
+    try:
+        state_map = _build_state_map(_list_pane_states(session))
+    except Exception:
+        state_map = {}
+    return [
+        mask_pane_record(
+            r, slot=state_map.get(normalize_pane_id(str(r.get("pane_id") or "")), {}).get("slot")
+        )
+        for r in rows
+    ]
+
+
 def pick_targets_interactively(
     targets_or_session: Sequence[dict[str, Any]] | str | None,
     *,
     exclude_csv: str | None = None,
     input_fn: Callable[[str], str] | None = None,
     out: TextIO | None = None,
+    session: str | None = None,
+    redacted: bool = False,
 ) -> list[dict[str, Any]]:
     """Prompt the user in a TTY to select one or more panes via numbers/ranges or ``a``."""
     if isinstance(targets_or_session, str) or targets_or_session is None:
@@ -423,8 +440,10 @@ def pick_targets_interactively(
     stream = out if out is not None else sys.stdout
     reader = input_fn if input_fn is not None else input
 
+    # Selection returns the real records; only the menu is masked in stream mode.
+    shown = _stream_rows(session, candidates) if redacted else candidates
     stream.write("Select target panes (e.g. 1,3-5, a=all, q=cancel):\n")
-    for idx, item in enumerate(candidates, start=1):
+    for idx, item in enumerate(shown, start=1):
         pane_id = str(item.get("pane_id") or "-")
         agent = str(item.get("agent") or "").strip()
         status = str(item.get("status") or "").strip()
@@ -606,7 +625,9 @@ def _resolve_cli_targets(
         )
         return None, 1
 
-    targets = pick_targets_interactively(candidates)
+    targets = pick_targets_interactively(
+        candidates, session=session, redacted=stream_redacted(session)
+    )
     if not targets:
         print("Cancelled.")
         return None, 0
@@ -625,22 +646,26 @@ def _print_blast_output(
 ) -> int:
     """Format and emit JSON or human-readable output for ``cmd_blast``."""
     all_ok = all(r["ok"] for r in results)
+    # The prompt already went to the real panes; mask what is printed in stream mode.
+    redacted = stream_redacted(session)
+    shown_prompt = prompt_text
+    if redacted:
+        shown_prompt = STREAM_HIDDEN
+        results = _stream_rows(session, results)
 
     if as_json:
-        print(
-            json.dumps(
-                {
-                    "session": session,
-                    "dry_run": dry_run,
-                    "prompt": prompt_text,
-                    "press_enter": press_enter,
-                    "stagger_ms": stagger_out,
-                    "count": len(results),
-                    "panes": results,
-                },
-                indent=2,
-            )
-        )
+        payload: dict[str, Any] = {
+            "session": session,
+            "dry_run": dry_run,
+            "prompt": shown_prompt,
+            "press_enter": press_enter,
+            "stagger_ms": stagger_out,
+            "count": len(results),
+            "panes": results,
+        }
+        if redacted:
+            payload["redacted"] = True
+        print(json.dumps(payload, indent=2))
         return 0 if all_ok else 1
 
     if dry_run:
@@ -648,7 +673,8 @@ def _print_blast_output(
         enter_desc = "yes" if press_enter else "no"
         print(
             f"[dry-run] Would blast to {len(results)} {noun} "
-            f"(enter={enter_desc}, stagger={stagger_out}ms): {prompt_text!r}"
+            f"(enter={enter_desc}, stagger={stagger_out}ms): "
+            + (f"({shown_prompt})" if redacted else repr(prompt_text))
         )
         for r in results:
             agent_disp = r["agent"] or "-"

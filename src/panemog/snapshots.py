@@ -834,9 +834,51 @@ def _count_resumable(snap: dict[str, Any]) -> int:
     )
 
 
+def _stream_on(session: str) -> bool:
+    from panemog.redact import stream_redacted
+
+    return stream_redacted(session)
+
+
+def _stream_snapshot(snap: dict[str, Any]) -> dict[str, Any]:
+    """Copy of a snapshot with titles masked to slot labels and folders blanked.
+
+    Slots follow reading order, which is how panes are numbered when restored.
+    """
+    from panemog.redact import mask_pane_record
+
+    masked_by_id: dict[int, dict[str, Any]] = {}
+    panes_out: list[Any] = []
+    for idx, pane in enumerate(snap.get("panes") or [], start=1):
+        if isinstance(pane, dict):
+            masked = mask_pane_record(pane, slot=idx)
+            masked_by_id[id(pane)] = masked
+            panes_out.append(masked)
+        else:
+            panes_out.append(pane)
+    out = dict(snap)
+    if isinstance(snap.get("panes"), list):
+        out["panes"] = panes_out
+    if isinstance(snap.get("rows"), list):
+        out["rows"] = [
+            [
+                masked_by_id.get(id(p), mask_pane_record(p) if isinstance(p, dict) else p)
+                for p in row
+            ]
+            if isinstance(row, list)
+            else row
+            for row in snap["rows"]
+        ]
+    return out
+
+
 def _print_snapshots_list(session: str, *, as_json: bool) -> int:
     snaps = list_snapshots(session)
     if as_json:
+        if _stream_on(session):
+            masked = [_stream_snapshot(s) if isinstance(s, dict) else s for s in snaps]
+            print(json.dumps({"session": session, "snapshots": masked, "redacted": True}, indent=2))
+            return 0
         print(json.dumps({"session": session, "snapshots": snaps}, indent=2))
         return 0
     if not snaps:
@@ -880,8 +922,9 @@ def cmd_save(args: argparse.Namespace) -> int:
         print(f"No open tiled panes found for session {session!r}.", file=sys.stderr)
         return 1
 
+    redacted = _stream_on(session)
     if as_json:
-        print(json.dumps(snap, indent=2))
+        print(json.dumps({**_stream_snapshot(snap), "redacted": True} if redacted else snap, indent=2))
         return 0
 
     pane_count = int(snap.get("pane_count") or len(snap["panes"]))
@@ -894,9 +937,10 @@ def cmd_save(args: argparse.Namespace) -> int:
         )
         return 0
 
+    where = "" if redacted else f" -> {snapshots_dir(session)}"
     print(
         f"Saved snapshot {snap['id']} for session {session!r} "
-        f"({pane_count} panes, {row_count} rows, {resumable} resumable) -> {snapshots_dir(session)}"
+        f"({pane_count} panes, {row_count} rows, {resumable} resumable){where}"
     )
     return 0
 
@@ -946,17 +990,27 @@ def cmd_restore(
 
     dry_run = bool(getattr(args, "dry_run", False))
     if dry_run:
+        redacted = _stream_on(session)
+        shown_kdl = kdl
+        if redacted:
+            from panemog.redact import STREAM_OFF_HINT
+
+            shown_kdl = (
+                f"// layout hidden in stream mode (it names folders and titles); {STREAM_OFF_HINT}\n"
+            )
         if as_json:
             payload = {
                 "session": session,
                 "snapshot_id": str(snapshot.get("id") or str(which)),
                 "resume_sessions": resume_sessions,
                 "pane_count": len(snapshot.get("panes") or []),
-                "kdl": kdl,
+                "kdl": shown_kdl,
             }
+            if redacted:
+                payload["redacted"] = True
             print(json.dumps(payload, indent=2))
         else:
-            sys.stdout.write(kdl)
+            sys.stdout.write(shown_kdl)
         return 0
 
     try:

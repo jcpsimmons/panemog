@@ -192,11 +192,19 @@ def cmd_rename(args: argparse.Namespace) -> int:
         return 0
 
     state = lock_pane_title(cfg, session, pane_id, title, agent=inferred_agent)
+    shown_title = str(state["title"])
+    from panemog.redact import stream_label, stream_redacted
+
+    if stream_redacted(session):
+        # The real title is saved; only the confirmation line is masked.
+        shown_title = stream_label(
+            slot=state.get("slot"), agent=str(state["agent"]), pane_id=state["pane_id"]
+        )
     formatted = format_pane_title(
         cfg,
         str(state["agent"]),
         str(state["status"]),
-        str(state["title"]),
+        shown_title,
     )
     print(f"Pinned pane {state['pane_id']}: {formatted}")
     return 0

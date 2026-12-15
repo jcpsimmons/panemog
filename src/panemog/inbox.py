@@ -24,6 +24,7 @@ from panemog.dashboard import (
     _infer_from_terminal_command,
     _truncate_display,
 )
+from panemog.redact import STREAM_HIDDEN, mask_pane_record, stream_redacted
 from panemog.state import list_pane_states, log, normalize_pane_id
 from panemog.timing import is_stalled
 from panemog.zellij import (
@@ -202,8 +203,15 @@ def collect_inbox_items(
     include_idle: bool = True,
     dump_fn: Callable[..., str] | None = None,
     now: float | None = None,
+    redacted: bool | None = None,
 ) -> list[dict[str, Any]]:
-    """Collect tracked panes needing attention, ranked with screen previews."""
+    """Collect tracked panes needing attention, ranked with screen previews.
+
+    Under stream privacy (``redacted``, re-read from state when None) titles become
+    slot labels, folders are dropped and previews become one hidden line.
+    """
+    if redacted is None:
+        redacted = stream_redacted(session)
     now_ts = time.time() if now is None else float(now)
     panes = list_panes(session)
     if not panes:
@@ -298,6 +306,16 @@ def collect_inbox_items(
     candidates.sort(
         key=lambda c: (c["priority"], c["updated"], _numeric_pane_id(c["pane_id"]))
     )
+
+    if redacted:
+        return [
+            mask_pane_record(
+                {**item, "preview": [STREAM_HIDDEN]},
+                slot=states_by_id.get(item["pane_id"], {}).get("slot"),
+                cfg=cfg,
+            )
+            for item in candidates
+        ]
 
     for item in candidates:
         try:
@@ -744,17 +762,18 @@ def cmd_inbox(args: argparse.Namespace) -> int:
 
     try:
         if as_json:
-            items = collect_inbox_items(session, cfg, include_idle=include_idle)
-            print(
-                json.dumps(
-                    {
-                        "session": session,
-                        "counts": _count_buckets(items),
-                        "items": items,
-                    },
-                    indent=2,
-                )
+            redacted = stream_redacted(session)
+            items = collect_inbox_items(
+                session, cfg, include_idle=include_idle, redacted=redacted
             )
+            payload: dict[str, Any] = {
+                "session": session,
+                "counts": _count_buckets(items),
+                "items": items,
+            }
+            if redacted:
+                payload["redacted"] = True
+            print(json.dumps(payload, indent=2))
             return 0
         return run_inbox(
             session,

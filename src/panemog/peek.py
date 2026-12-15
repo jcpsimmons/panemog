@@ -190,6 +190,25 @@ def _pane_display_title(pane: dict[str, Any], st: dict[str, Any]) -> str:
     return str(st.get("title") or pane.get("title") or "").strip()
 
 
+def _stream_title(pane_id: str, st: Mapping[str, Any]) -> str:
+    """Masked pane title for stream mode, matching the pane header's slot label."""
+    from panemog.redact import stream_label
+
+    return stream_label(slot=st.get("slot"), agent=str(st.get("agent") or ""), pane_id=pane_id)
+
+
+def _stream_state(session: str, cfg: dict[str, Any]) -> tuple[bool, Any]:
+    """Return ``(redacted, scrub)``; a failed read counts as not redacted."""
+    try:
+        from panemog.redact import stream_redacted, stream_scrubber
+
+        if stream_redacted(session):
+            return True, stream_scrubber(cfg)
+    except Exception:
+        pass
+    return False, None
+
+
 def _format_pane_header(pane_id: str, title: str) -> str:
     if title:
         return f"=== Pane {pane_id} · {title} ==="
@@ -199,6 +218,8 @@ def _format_pane_header(pane_id: str, title: str) -> str:
 def pick_pane_interactively(
     panes: Sequence[dict[str, Any]],
     state_map: Mapping[str, dict[str, Any]],
+    *,
+    redacted: bool = False,
 ) -> dict[str, Any] | None:
     """Prompt the user to pick one pane from a numbered menu (`Enter` picks focused)."""
     candidates = _live_panes(panes)
@@ -219,6 +240,8 @@ def pick_pane_interactively(
         st = state_map.get(pid, {})
         title = _pane_display_title(pane, st) or "(untitled)"
         agent = str(st.get("agent") or "").strip()
+        if redacted:
+            title = _stream_title(pid, st)
         status = str(st.get("status") or "").strip()
         meta_parts = [p for p in (agent, status) if p]
         meta = f" [{', '.join(meta_parts)}]" if meta_parts else ""
@@ -320,20 +343,27 @@ def cmd_peek(args: argparse.Namespace) -> int:
     states = list_pane_states(session)
     state_map = _build_state_map(states)
 
+    redacted, scrub = _stream_state(session, cfg)
+
     target_omitted = target is None or not str(target).strip()
     is_tty = sys.stdin.isatty() and sys.stdout.isatty()
     if target_omitted and is_tty and not as_json and len(live) > 1:
-        chosen = pick_pane_interactively(live, state_map)
+        chosen = pick_pane_interactively(live, state_map, redacted=redacted)
         if chosen is None:
             return 0
     else:
         chosen = resolve_single_pane(live, state_map, target)
         if chosen is None:
-            msg = f"No matching pane for {target!r} in session {session!r}."
+            shown_target = "*" * len(str(target or "")) if redacted else target
+            msg = (
+                f"No pane matches that target in session {session!r}."
+                if redacted
+                else f"No matching pane for {target!r} in session {session!r}."
+            )
             if as_json:
                 print(
                     json.dumps(
-                        {"session": session, "target": target, "pane": None, "error": msg},
+                        {"session": session, "target": shown_target, "pane": None, "error": msg},
                         indent=2,
                     )
                 )
@@ -351,17 +381,9 @@ def cmd_peek(args: argparse.Namespace) -> int:
     raw_screen = dump_screen(session, term_id, full=full, ansi=ansi)
     tailed = tail_pane_output(raw_screen, lines=lines, keep_ansi=ansi)
 
-    redacted = False
-    try:
-        from panemog.redact import is_redacted, redact_text, redact_title
-
-        redacted = is_redacted(session)
-    except Exception:
-        redacted = False
-
     if redacted:
-        title = redact_title(title, slot=pane_id, agent=agent)
-        tailed = [redact_text(ln) for ln in tailed]
+        title = _stream_title(pane_id, st)
+        tailed = [scrub(ln) for ln in tailed]
 
     if as_json:
         print(
@@ -553,13 +575,7 @@ def cmd_digest(args: argparse.Namespace) -> int:
         return 0
 
     now = time.time()
-    redacted = False
-    try:
-        from panemog.redact import is_redacted, redact_text, redact_title
-
-        redacted = is_redacted(session)
-    except Exception:
-        redacted = False
+    redacted, scrub = _stream_state(session, cfg)
 
     cards: list[dict[str, Any]] = []
     for item in selected:
@@ -568,12 +584,8 @@ def cmd_digest(args: argparse.Namespace) -> int:
         st = item["state"]
         age_sec = status_age_seconds(st, now=now) if st else None
         age_str = format_elapsed(age_sec) if age_sec is not None else ""
-        card_title = (
-            redact_title(item["title"], slot=item["pane_id"], agent=item["agent"])
-            if redacted
-            else item["title"]
-        )
-        card_lines = [redact_text(ln) for ln in tailed] if redacted else tailed
+        card_title = _stream_title(item["pane_id"], st) if redacted else item["title"]
+        card_lines = [scrub(ln) for ln in tailed] if redacted else tailed
 
         card: dict[str, Any] = {
             "pane_id": item["pane_id"],
@@ -588,7 +600,7 @@ def cmd_digest(args: argparse.Namespace) -> int:
         }
         if summarize:
             summary, source = _summarize_tail(cfg, tailed, item["cwd"])
-            card["summary"] = redact_text(summary) if redacted else summary
+            card["summary"] = scrub(summary) if redacted else summary
             card["summary_source"] = source
         cards.append(card)
 

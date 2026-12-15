@@ -3,7 +3,6 @@
 import argparse
 import io
 import os
-import shlex
 import tempfile
 import unittest
 from contextlib import ExitStack, redirect_stdout
@@ -235,8 +234,12 @@ class NewPaneNameRedactTests(RedactHeaderTestBase):
                 dry_run=True, panemog_bin="mog",
             )
         self.assertEqual(rc, 0)
-        parsed = shlex.split(out.getvalue().strip())
-        self.assertEqual(parsed[parsed.index("--name") + 1], "○ slot 1 · codex")
+        # The dry-run command carries the worktree path (which names the branch),
+        # so stream mode prints a summary instead of the command.
+        text = out.getvalue()
+        self.assertIn("slot 1", text)
+        self.assertNotIn("secret-deal", text)
+        self.assertNotIn("--cwd", text)
 
     def test_fork_pane_name_hides_title(self) -> None:
         from panemog import forks

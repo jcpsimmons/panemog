@@ -22,6 +22,7 @@ from panemog.context_meter import format_context_badge, heat_tier, read_context_
 from panemog.gitinfo import format_git_badge, get_git_info, pane_title_with_git
 from panemog.layout import parse_terminal_command
 from panemog.peek import tail_pane_output
+from panemog.redact import STREAM_HIDDEN, mask_pane_record, stream_redacted
 from panemog.state import list_pane_states
 from panemog.zellij import (
     dump_screen,
@@ -189,6 +190,7 @@ def _build_row(
         "heat": heat,
         "context_badge": context_badge,
         "formatted_title": formatted_title,
+        "slot": state.get("slot"),
     }
 
 
@@ -198,8 +200,28 @@ def collect_dashboard_rows(
     *,
     now: float | None = None,
     git_cache: dict[str, Any] | None = None,
+    redacted: bool | None = None,
 ) -> list[dict[str, Any]]:
-    """Query live panes and saved pane states, returning merged rows in reading order."""
+    """Query live panes and saved pane states, returning merged rows in reading order.
+
+    Under stream privacy (``redacted``, re-read from state when None) each row is
+    masked: slot label for the title, no folder, branch or prompt.
+    """
+    rows = _collect_dashboard_rows(session, cfg, now=now, git_cache=git_cache)
+    if redacted is None:
+        redacted = stream_redacted(session)
+    if not redacted:
+        return rows
+    return [mask_pane_record(r, slot=r.get("slot"), cfg=cfg) for r in rows]
+
+
+def _collect_dashboard_rows(
+    session: str,
+    cfg: dict[str, Any],
+    *,
+    now: float | None,
+    git_cache: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
     now_ts = time.time() if now is None else float(now)
     panes = list_panes(session)
     raw_states = list_pane_states(session)
@@ -606,7 +628,8 @@ def _curses_loop(
 
     while True:
         tick += 1
-        rows = collect_dashboard_rows(session, cfg)
+        redact_flag = stream_redacted(session)
+        rows = collect_dashboard_rows(session, cfg, redacted=redact_flag)
         if rows:
             selected = max(0, min(selected, len(rows) - 1))
         else:
@@ -615,15 +638,12 @@ def _curses_loop(
         max_y, max_x = stdscr.getmaxyx()
         draw_width = max(1, max_x - 1)
         sound_flag = None
-        redact_flag = False
         pet_lines: list[str] | None = None
         active_toast: dict[str, Any] | None = None
         try:
             from panemog.atari_sfx import is_sound_enabled
-            from panemog.redact import is_redacted
 
             sound_flag = is_sound_enabled(cfg)
-            redact_flag = is_redacted(session)
         except Exception:
             pass
         try:
@@ -761,6 +781,8 @@ def _curses_loop(
                     raw = dump_screen(session, pane_ref)
                     tail = tail_pane_output(raw, lines=2)
                     snippet = " | ".join(line.strip() for line in tail if line.strip())
+                if snippet and stream_redacted(session):
+                    snippet = STREAM_HIDDEN
                 status_msg = (
                     f"Peek #{selected + 1}: {snippet}"
                     if snippet
@@ -917,13 +939,15 @@ def run_dashboard(
     """Run the live curses dashboard, or print one snapshot when `once` or non-TTY."""
     is_tty = bool(sys.stdin.isatty() and sys.stdout.isatty())
     if once or not is_tty:
-        rows = collect_dashboard_rows(session, cfg)
+        redact_flag = stream_redacted(session)
+        rows = collect_dashboard_rows(session, cfg, redacted=redact_flag)
         cols = shutil.get_terminal_size(fallback=(100, 24)).columns
         lines = render_dashboard_lines(
             session,
             rows,
             selected=0,
             width=max(40, cols),
+            redacted=redact_flag,
         )
         sys.stdout.write("\n".join(lines) + "\n")
         sys.stdout.flush()
