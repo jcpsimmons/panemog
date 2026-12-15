@@ -462,6 +462,48 @@ def agy_fork_outcome(
         sleep_fn(poll)
 
 
+AGY_FORK_ARGS_NOTICE = "agy reads /fork <text> as a project ID: send /fork alone"
+
+
+def _fork_has_args(entry: dict[str, Any]) -> bool:
+    return len(str(entry.get("display") or "").strip().split(None, 1)) > 1
+
+
+def show_agy_fork_args_notice(
+    session: str,
+    conv: str,
+    *,
+    list_states_fn: Any = None,
+    rename_fn: Any = None,
+    hold: float = 8.0,
+    timer_fn: Any = None,
+) -> str | None:
+    """Flash a title notice on the agy pane whose ``/fork <text>`` failed, then restore it."""
+    from panemog.state import list_pane_states
+
+    for st in (list_states_fn or list_pane_states)(session):
+        if st.get("agent") != "agy" or str(st.get("session_id") or "") != conv:
+            continue
+        pane = str(st.get("pane_id") or "").strip()
+        if not pane:
+            continue
+        if rename_fn is None:
+            from panemog.zellij import rename_pane as rename_fn
+        title = str(st.get("title") or "")
+        rename_fn(session, pane, f"⚠ {AGY_FORK_ARGS_NOTICE}")
+        if title:
+            if timer_fn is None:
+                import threading
+
+                def timer_fn(delay: float, fn: Any) -> None:
+                    t = threading.Timer(delay, fn)
+                    t.daemon = True
+                    t.start()
+            timer_fn(hold, lambda: rename_fn(session, pane, title))
+        return pane
+    return None
+
+
 def apply_agy_fork_entry(
     session: str,
     cfg: dict[str, Any],
@@ -472,6 +514,7 @@ def apply_agy_fork_entry(
     list_states_fn: Any = None,
     spawn_fn: Any = None,
     outcome_fn: Any = None,
+    notice_fn: Any = None,
 ) -> list[str]:
     """agy ``/fork`` (live history line): open a pane resuming the original conversation."""
     if not is_fork_history_entry(entry) or not forks_enabled(cfg):
@@ -485,6 +528,8 @@ def apply_agy_fork_entry(
         # The pane stayed on the original conversation: a second pane would just
         # open the same conversation twice.
         log(f"[{session}] agy fork of {conv[:8]} failed in agy (see its log); not opening a pane")
+        if _fork_has_args(entry):
+            (notice_fn or show_agy_fork_args_notice)(session, conv, list_states_fn=list_states_fn)
         return []
     if outcome is None:
         log(f"[{session}] agy fork of {conv[:8]}: no fork result in agy's log; opening a pane anyway")

@@ -151,11 +151,35 @@ class TestAgyFork(ForkTestBase):
         self._pane("6", "agy", "conv-a", title="agy work")
         spawn = mock.Mock()
         entry = {"display": "/fork make a skill", "type": "slash_command", "conversationId": "conv-a"}
+        notice = mock.Mock()
         self.assertEqual(
-            forks.apply_agy_fork_entry("grid", {}, entry, spawn_fn=spawn, outcome_fn=lambda *a, **k: "failed"), []
+            forks.apply_agy_fork_entry("grid", {}, entry, spawn_fn=spawn, notice_fn=notice,
+                                       outcome_fn=lambda *a, **k: "failed"), []
         )
         spawn.assert_not_called()
         self.assertEqual(load_pane_state("grid", "6")["session_id"], "conv-a")
+        notice.assert_called_once()
+        self.assertEqual(notice.call_args.args[:2], ("grid", "conv-a"))
+        # A bare `/fork` that fails for some other reason gets no project ID notice.
+        notice.reset_mock()
+        bare = {"display": "/fork", "type": "slash_command", "conversationId": "conv-a"}
+        forks.apply_agy_fork_entry("grid", {}, bare, spawn_fn=spawn, notice_fn=notice,
+                                   outcome_fn=lambda *a, **k: "failed")
+        notice.assert_not_called()
+
+    def test_agy_fork_args_notice_flashes_and_restores_title(self) -> None:
+        self._pane("6", "agy", "conv-a", title="agy work")
+        rename = mock.Mock()
+        timers = []
+        pane = forks.show_agy_fork_args_notice(
+            "grid", "conv-a", rename_fn=rename, timer_fn=lambda d, fn: timers.append(fn)
+        )
+        self.assertEqual(pane, "6")
+        self.assertIn("project ID", rename.call_args.args[2])
+        self.assertEqual(len(timers), 1)
+        timers[0]()
+        self.assertEqual(rename.call_args.args, ("grid", "6", "agy work"))
+        self.assertIsNone(forks.show_agy_fork_args_notice("grid", "nope", rename_fn=rename))
 
     def test_agy_fork_outcome_reads_agy_log(self) -> None:
         conv = "4196fe52-54d3-4f2f-8a8e-419592a33c09"

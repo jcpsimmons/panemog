@@ -109,6 +109,7 @@ Cloning is manual. Forks are the automatic version. When an agent forks its own 
 - **Claude `/fork`** copies the conversation into a background session and keeps the original in the current pane. The new pane attaches to the copy.
 - **Claude `/branch`** moves the current pane onto the copy. The new pane resumes the original.
 - **agy `/fork`** moves the current pane onto the copy, and the new pane resumes the original conversation.
+  Send it bare: agy reads `/fork <text>` as a target project ID and the fork fails. panemog opens no pane then and flashes that reason in the pane title for a few seconds.
 
 The new pane inherits the source directory, resumes the conversation by ID, and takes the source title with a `⑂` suffix (`fork` when the source has no title yet). That is the difference from `mog clone`, which starts a fresh session. Forks are on by default and tuned in `config.toml`:
 
