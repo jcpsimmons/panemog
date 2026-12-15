@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Docs | panemog</title>
+<meta name="description" content="Every panemog feature and every mog command, generated from the code.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Docs | panemog">
+<meta property="og:description" content="Every panemog feature and every mog command, generated from the code.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc wide"><p class="cmdline">:help panemog</p><h1>panemog docs</h1><p class="lede">Every feature and every <code>mog</code> command, generated from the code so the flags always match. New here? Start with <a href="/docs/install">Install and setup</a>, then <a href="/docs/launch">Launch the grid</a>.</p><div class="cards"><a class="card" href="/docs/install"><span class="card-b"><span class="card-t">Install and setup</span><span class="card-s">Install panemog, write the config, wire the hooks, set up Zellij and your terminal, then check the result with doctor.</span><span class="card-c"><code>install</code> <code>uninstall</code> <code>init</code> <code>setup-zellij</code> <code>setup-terminal</code> <code>setup-wezterm</code></span></span></a><a class="card" href="/docs/launch"><span class="card-b"><span class="card-t">Launch the grid</span><span class="card-s">One command builds a Zellij grid of agents, names every pane, and re-attaches later. Presets, templates, and checkpoints bring a layout back.</span><span class="card-c"><code>launch</code> <code>preset</code> <code>template</code> <code>save</code> <code>restore</code> <code>splash</code></span></span></a><a class="card" href="/docs/attention"><span class="card-b"><span class="card-t">Titles and attention</span><span class="card-s">Every pane names its own task, flashes WAIT or READY when it needs you, and one key jumps you there.</span><span class="card-c"><code>next</code> <code>status</code> <code>focus</code> <code>zoom</code> <code>rename</code> <code>unpin</code></span></span></a><a class="card" href="/docs/triage"><span class="card-b"><span class="card-t">Triage and peek</span><span class="card-s">Answer prompts, skim scrollback, and check context fill across every pane without leaving the one you are in.</span><span class="card-c"><code>inbox</code> <code>top</code> <code>digest</code> <code>peek</code> <code>context</code> <code>history</code></span></span></a><a class="card" href="/docs/grid"><span class="card-b"><span class="card-t">Grid control</span><span class="card-s">Rebalance a chopped grid, add, close, clone and swap agent panes, and give a branch its own worktree pane.</span><span class="card-c"><code>balance</code> <code>add</code> <code>close</code> <code>clone</code> <code>swap</code> <code>wt</code></span></span></a><a class="card" href="/docs/orchestrate"><span class="card-b"><span class="card-t">Send, blast, relay, queue</span><span class="card-s">Type into panes from the outside. Send one prompt, blast many, relay one agent's output to another, queue follow-ups, and review every pane's diff.</span><span class="card-c"><code>send</code> <code>blast</code> <code>relay</code> <code>queue</code> <code>diff</code></span></span></a><a class="card" href="/docs/race"><span class="card-b"><span class="card-t">Race</span><span class="card-s">Give the same prompt to several agents, each in its own Git worktree, run your tests against all of them, and merge the winner.</span><span class="card-c"><code>race</code></span></span></a><a class="card" href="/docs/diverge"><span class="card-b"><span class="card-t">Divergence</span><span class="card-s">Experimental. Fork an agent's reasoning into A and B branches, explore the tree in a Teletext 3D hologram, prune, merge, and crown a winner.</span><span class="card-c"><code>diverge</code></span></span></a><a class="card" href="/docs/mouse"><span class="card-b"><span class="card-t">Mouse and dictation</span><span class="card-s">Hover focus, Wispr Flow auto-Enter, and right-click, middle-click and Shift+right-click shortcuts that act on the pane under the cursor.</span><span class="card-c"><code>mouse</code> <code>clear-at</code> <code>zoom-at</code> <code>clone-at</code></span></span></a><a class="card" href="/docs/alerts"><span class="card-b"><span class="card-t">Sound and alerts</span><span class="card-s">Cooldown-gated, focus-aware macOS sounds and spoken alerts when a pane needs you, plus a maximalist Atari 2600 sound bank.</span><span class="card-c"><code>alert</code> <code>sound</code></span></span></a><a class="card" href="/docs/eye"><span class="card-b"><span class="card-t">Eye gaze</span><span class="card-s">Experimental. Your webcam picks the pane: look at an agent and it takes focus, and dictation follows your gaze.</span><span class="card-c"><code>eye</code></span></span></a><a class="card" href="/docs/stream"><span class="card-b"><span class="card-t">Stream privacy</span><span class="card-s">One toggle masks pane titles, repo paths, branches, keys, emails and hostnames so you can screen share a grid without doxxing yourself.</span><span class="card-c"><code>redact</code></span></span></a><a class="card" href="/docs/serve"><span class="card-b"><span class="card-t">Web cockpit</span><span class="card-s">A small token-authed web UI and JSON API for the grid, bound to localhost by default, for watching and nudging agents from a phone or another machine.</span><span class="card-c"><code>serve</code></span></span></a><a class="card" href="/docs/fun"><span class="card-b"><span class="card-t">Fun</span><span class="card-s">Aura farming for your terminal: CyberPet, an ambient synth loop, the arcade cabinet, a konami tunnel and a cartridge flex card.</span><span class="card-c"><code>fun</code> <code>scores</code> <code>pet</code> <code>vibe</code> <code>konami</code> <code>cart</code></span></span></a><a class="card" href="/docs/config"><span class="card-b"><span class="card-t">Configuration</span><span class="card-s">Every section and key of ~/.config/panemog/config.toml, with its default and what it does.</span><span class="card-c"></span></span></a></div></main></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

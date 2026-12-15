@@ -29,6 +29,8 @@ jobs:
         run: pipx run ruff check --select F --ignore F841 src tests
       - name: Test
         run: python -m pytest -q
+      - name: Docs in sync with code
+        run: python scripts/build_docs.py --check
       - name: Hook fast path smoke test
         run: |
           mog --version

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Titles and attention | panemog docs</title>
+<meta name="description" content="Every pane names its own task, flashes WAIT or READY when it needs you, and one key jumps you there.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/attention">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Titles and attention | panemog docs">
+<meta property="og:description" content="Every pane names its own task, flashes WAIT or READY when it needs you, and one key jumps you there.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/attention">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>attention</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention" aria-current="page">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help attention</p><h1>Titles and attention</h1><p class="lede">Every pane names its own task, flashes WAIT or READY when it needs you, and one key jumps you there.</p><p>Six panes all titled <code>claude</code> is how agents rot on a <code>y/n</code> prompt for twelve minutes. Panemog's hooks rename every pane with a live 1 to 3 word task title, and an unfocused pane that needs you goes light mode: warm cream with <code>WAIT</code> when it is blocked on a permission prompt, cool white with <code>READY</code> when it finished.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-next"><code>mog next</code></a></th><td>Snap straight to the next pane holding up the show</td></tr><tr><th><a href="#cmd-status"><code>mog status</code></a></th><td>Show active grid panes and task titles</td></tr><tr><th><a href="#cmd-focus"><code>mog focus</code></a></th><td>Fuzzy-jump to any pane (interactive popup when no query given)</td></tr><tr><th><a href="#cmd-zoom"><code>mog zoom</code></a></th><td>Fuzzy-jump to any pane and toggle fullscreen zoom</td></tr><tr><th><a href="#cmd-rename"><code>mog rename</code></a> <span class="alias">(pin)</span></th><td>Lock a manual title on a pane so auto-summarizer won't overwrite it</td></tr><tr><th><a href="#cmd-unpin"><code>mog unpin</code></a></th><td>Unlock a pane's manual title so auto-summarizer resumes</td></tr><tr><th><a href="#cmd-refresh"><code>mog refresh</code></a></th><td>Re-apply titles and color settings (resets tint when pane_tint is off)</td></tr></tbody></table>
+<h2 id="how-titles-are-made"><a class="hash" href="#how-titles-are-made">#</a>How titles are made</h2>
+<p>Titles come from hooks, not from scraping the screen. <code>mog install</code> registers panemog hooks with Claude Code, Codex CLI, and Antigravity (<code>agy</code>). Each hook calls <code>mog hook &lt;agent&gt; &lt;event&gt;</code> and updates a small state file per pane under the panemog state dir.</p>
+<ol><li><strong>Prompt submitted.</strong> <code>UserPromptSubmit</code> (Claude Code, Codex) or <code>PreInvocation</code> (<code>agy</code>) records the prompt and marks the pane <code>working</code>.</li><li><strong>Detached worker.</strong> The hook spawns <code>mog _worker</code>, a background process, so naming never adds latency to your turn. The worker picks a 1 to 3 word lowercase title (<code>max_words = 3</code>, <code>max_chars = 24</code>) and writes it to the pane header.</li><li><strong>Turn ends.</strong> <code>Stop</code> marks the pane <code>idle</code> and starts a READY flash. A permission prompt or question (<code>Notification</code>) marks it <code>waiting</code> and starts a WAIT flash.</li></ol>
+<p>The worker only runs when the prompt is worth naming. Prompts shorter than 4 characters never trigger it, pure session commands such as <code>/clear</code>, <code>/compact</code>, and <code>/config</code> are ignored, and once an LLM has titled a pane, a new prompt must be at least 15 characters. After <code>/clear</code> the pane resets to <code>○ new session</code>.</p>
+<h3 id="summarizer-providers"><a class="hash" href="#summarizer-providers">#</a>Summarizer providers</h3>
+<p>The <code>[summarizer]</code> section of <code>~/.config/panemog/config.toml</code> lists <code>providers</code>, tried in order until one returns a title. A provider without credentials is skipped, and so is one that errors.</p>
+<div class="tbl"><table><thead><tr><th>Provider</th><th>Needs</th></tr></thead><tbody><tr><td><code>openrouter</code></td><td><code>OPENROUTER_API_KEY</code></td></tr><tr><td><code>ai_gateway</code></td><td><code>AI_GATEWAY_API_KEY</code></td></tr><tr><td><code>openai</code></td><td><code>OPENAI_API_KEY</code></td></tr><tr><td><code>anthropic</code></td><td><code>ANTHROPIC_API_KEY</code></td></tr><tr><td><code>claude_cli</code></td><td>the <code>claude</code> binary, run as <code>claude -p --model haiku</code></td></tr><tr><td><code>custom</code></td><td><code>custom_base_url</code> and <code>custom_model</code>, plus <code>custom_api_key_env</code> if the endpoint needs a key. Add <code>custom</code> to <code>providers</code> yourself.</td></tr><tr><td><code>heuristic</code></td><td>nothing</td></tr></tbody></table></div>
+<p>The default order is <code>openrouter</code>, <code>ai_gateway</code>, <code>openai</code>, <code>anthropic</code>, <code>claude_cli</code>, <code>heuristic</code>. Titles are the only thing panemog sends out: the first provider that answers receives the prompt text. For a fully offline setup, change <code>providers</code> in the existing <code>[summarizer]</code> section (the one <code>mog init</code> wrote; adding a second <code>[summarizer]</code> header is a TOML error) to <code>providers = [&quot;heuristic&quot;]</code>.</p>
+<p>When a pane already has an LLM title, the model sees the current label and recent prompts and answers <code>KEEP</code> or <code>NEW: &lt;words&gt;</code>. Follow-ups, approvals, and bug fixes on the same task keep the label. The title changes only when the task clearly moves.</p>
+<h3 id="heuristic-fallback"><a class="hash" href="#heuristic-fallback">#</a>Heuristic fallback</h3>
+<p>The <code>heuristic</code> provider needs no network. It lowercases the prompt, drops stopwords such as <code>please</code>, <code>help</code>, and <code>the</code>, and keeps the first three meaningful words. If nothing is left it uses the folder name. It only names a pane that has no title yet, so it never replaces an existing one. Every title records its <code>title_source</code> (<code>llm</code>, <code>heuristic</code>, <code>db</code>, <code>manual</code>, or <code>default</code>). <code>agy</code> panes take their title from its own conversation summary database when one exists.</p>
+<h3 id="title-locking"><a class="hash" href="#title-locking">#</a>Title locking</h3>
+<p><code>mog rename &quot;auth refactor&quot;</code> pins a title. The pane gets <code>title_locked</code>, the hooks skip the worker, and an in-flight worker re-checks the lock before it writes, so nothing overwrites a pinned name. <code>mog unpin</code> clears the lock and the next prompt is summarized again.</p>
+<h2 id="wait-and-ready-flashes"><a class="hash" href="#wait-and-ready-flashes">#</a>WAIT and READY flashes</h2>
+<p>The same hooks drive the flash. A <code>Notification</code> or <code>Stop</code> event stamps the pane state with a flash token and spawns <code>mog _flash</code>, a detached flasher that owns that pane until the token changes.</p>
+<ul><li><strong>WAIT</strong> is for <code>waiting</code> panes, blocked on a permission prompt or a question. The title alternates between <code>🔴 WAIT !</code> plus the task and the normal title. An unfocused pane also flips to warm cream (<code>#F5F1E6</code>) with dark ink.</li><li><strong>READY</strong> is for a turn that just finished. The title alternates with <code>🟡 READY ·</code> and the unfocused pane goes cool white (<code>#EBF2F7</code>). Focus the pane and it stops at once. Hovering with the mouse does not count as acknowledging it.</li></ul>
+<p>The frame flips every <code>flash_interval</code> seconds (default 0.7). A WAIT flash keeps going until you answer, which is the next hook event, and the colors snap back when you focus the pane. Any new hook event on the pane, or the pane closing, ends the flasher. Set <code>flash_max_seconds</code> to make flashes time out. With <code>badge_style = &quot;ascii&quot;</code> the labels become <code>[!!] WAIT</code> and <code>[**] READY</code>.</p>
+<p>Tune it under <code>[status]</code>:</p>
+<div class="tbl"><table><thead><tr><th>Key</th><th>Default</th><th>Effect</th></tr></thead><tbody><tr><td><code>flash_on_waiting</code></td><td><code>true</code></td><td>flash blocked panes</td></tr><tr><td><code>flash_on_done</code></td><td><code>true</code></td><td>flash finished panes</td></tr><tr><td><code>flash_interval</code></td><td><code>0.7</code></td><td>seconds between frames</td></tr><tr><td><code>flash_max_seconds</code></td><td><code>0</code></td><td>stop after N seconds, 0 means until acknowledged</td></tr><tr><td><code>attention_style</code></td><td><code>&quot;light&quot;</code></td><td><code>light</code>, <code>pulse</code>, <code>amber</code>, <code>title</code> (title only), or <code>none</code></td></tr><tr><td><code>attention_on_done</code></td><td><code>true</code></td><td>tint unfocused READY panes</td></tr><tr><td><code>attention_on_focused</code></td><td><code>false</code></td><td>tint a focused WAIT pane too</td></tr><tr><td><code>attention_clear_on_focus</code></td><td><code>true</code></td><td>restore colors when you focus</td></tr><tr><td><code>notify_on_waiting_seconds</code></td><td><code>0</code></td><td>macOS notification after N seconds waiting</td></tr></tbody></table></div>
+<h2 id="cmd-next"><a class="hash" href="#cmd-next">#</a><code>mog next</code></h2>
+<p>Jumps focus to the tracked pane that most needs you. Ranking: panes blocked on a prompt (<code>WAIT</code>) first, then freshly finished panes still flashing <code>READY</code>, then idle panes. Working and fresh panes only join the rotation with <code>--all</code>. Ties go to whoever has waited longest. The pane you are already in is skipped, and landing on a pane clears its flash.</p>
+<p>Bound to <strong>Alt+Shift+N</strong> by <code>mog setup-zellij</code>, so you never type it.</p>
+<pre><code class="lang-sh">mog next              # jump to the most urgent pane
+mog next --list       # print the ranking instead of jumping
+mog next --status waiting</code></pre>
+<details class="help" open><summary><code>mog next --help</code></summary><pre><code>usage: mog next [-h] [-s SESSION] [--status {waiting,idle,working,fresh}] [--all]
+                [--list] [--json] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --status {waiting,idle,working,fresh}
+                        Cycle only panes with this status
+  --all                 Include working and fresh panes when cycling
+  --list                Print ranked candidate panes without focusing
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-status"><a class="hash" href="#cmd-status">#</a><code>mog status</code></h2>
+<p>Prints one row per pane: pane id, agent, status (<code>working</code>, <code>waiting</code>, <code>idle</code>, <code>fresh</code>), age in that status, title, git branch, and working directory. <code>--json</code> gives the same data for scripts. <code>-w</code> or <code>--watch</code> turns it into the live dashboard that <code>mog top</code> opens, and <code>--once</code> renders a single snapshot.</p>
+<details class="help" open><summary><code>mog status --help</code></summary><pre><code>usage: mog status [-h] [-s SESSION] [--json] [-w] [--interval INTERVAL] [--once]
+                  [--keep-open] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+  --json
+  -w, --watch           Watch panes in a live TUI dashboard
+  --interval INTERVAL   Watch refresh interval in seconds
+  --once                Render one dashboard snapshot and exit
+  --keep-open           Stay open after focusing a pane
+  --config CONFIG</code></pre></details>
+<h2 id="cmd-focus"><a class="hash" href="#cmd-focus">#</a><code>mog focus</code></h2>
+<p>Fuzzy-jumps to any pane by id, title, agent, or folder. With no query in a terminal it opens an interactive picker: type to filter, Up and Down to move, Enter to focus, Tab or Ctrl+Z to focus and zoom, Esc to cancel. With a query it jumps to the best match without a UI. <code>--list</code> prints the ranked matches instead of jumping, and <code>-z</code> zooms after focusing.</p>
+<p>Bound to <strong>Alt+Shift+F</strong> by <code>mog setup-zellij</code>.</p>
+<details class="help" open><summary><code>mog focus --help</code></summary><pre><code>usage: mog focus [-h] [-z] [--list] [--json] [-s SESSION] [--config CONFIG]
+                 [query ...]
+
+positional arguments:
+  query                 Optional fuzzy query (pane ID, title, agent, or folder)
+
+options:
+  -h, --help            show this help message and exit
+  -z, --zoom            Toggle fullscreen zoom on the focused pane
+  --list                Print ranked matching panes without focusing
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-zoom"><a class="hash" href="#cmd-zoom">#</a><code>mog zoom</code></h2>
+<p>Same matching as <code>mog focus</code>, then toggles fullscreen on the target pane. Run it again, or press Ctrl+P then F in Zellij, to restore the grid. It accepts the same query, <code>--list</code>, and <code>--json</code> options.</p>
+<details class="help" open><summary><code>mog zoom --help</code></summary><pre><code>usage: mog zoom [-h] [--list] [--json] [-s SESSION] [--config CONFIG] [query ...]
+
+positional arguments:
+  query                 Optional fuzzy query (pane ID, title, agent, or folder)
+
+options:
+  -h, --help            show this help message and exit
+  --list                Print ranked matching panes without focusing
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-rename"><a class="hash" href="#cmd-rename">#</a><code>mog rename</code></h2>
+<p>Pins a manual title on a pane (<code>mog pin</code> is an alias). It targets <code>-p &lt;pane&gt;</code>, then <code>$ZELLIJ_PANE_ID</code>, then the focused pane. The title is applied at once, logged as a <code>title_locked</code> event, and kept through later prompts. <code>-u</code> unlocks, the same as <code>mog unpin</code>.</p>
+<details class="help" open><summary><code>mog rename --help</code></summary><pre><code>usage: mog rename [-h] [-u] [-p PANE] [-s SESSION] [--config CONFIG] [title ...]
+
+positional arguments:
+  title                 Manual pane title
+
+options:
+  -h, --help            show this help message and exit
+  -u, --unlock          Unlock pane title and resume auto-summarizer
+  -p, --pane PANE       Target Zellij pane ID (defaults to ZELLIJ_PANE_ID or focused
+                        pane)
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-unpin"><a class="hash" href="#cmd-unpin">#</a><code>mog unpin</code></h2>
+<p>Clears the manual lock on a pane and lets the summarizer resume. The current title stays until the next prompt that is worth naming replaces it.</p>
+<details class="help" open><summary><code>mog unpin --help</code></summary><pre><code>usage: mog unpin [-h] [-p PANE] [-s SESSION] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -p, --pane PANE       Target Zellij pane ID (defaults to ZELLIJ_PANE_ID or focused
+                        pane)
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-refresh"><a class="hash" href="#cmd-refresh">#</a><code>mog refresh</code></h2>
+<p>Re-applies titles and colors to every pane and prunes state for panes that no longer exist. Use it after editing <code>config.toml</code>, or to clear tint left over from an older run. <code>--tint</code> forces agent background tints on, <code>--no-tint</code> forces native terminal colors. Without a flag it follows <code>grid.pane_tint</code>, which is off by default.</p>
+<details class="help" open><summary><code>mog refresh --help</code></summary><pre><code>usage: mog refresh [-h] [-s SESSION] [--tint] [--no-tint] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --tint
+  --no-tint
+  --config CONFIG       Path to config.toml</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/launch">&larr; Launch the grid</a><a class="next" href="/docs/triage">Triage and peek &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#how-titles-are-made">How titles are made</a></li><li class="l3"><a href="#summarizer-providers">Summarizer providers</a></li><li class="l3"><a href="#heuristic-fallback">Heuristic fallback</a></li><li class="l3"><a href="#title-locking">Title locking</a></li><li class="l2"><a href="#wait-and-ready-flashes">WAIT and READY flashes</a></li><li class="l2"><a href="#cmd-next"><code>mog next</code></a></li><li class="l2"><a href="#cmd-status"><code>mog status</code></a></li><li class="l2"><a href="#cmd-focus"><code>mog focus</code></a></li><li class="l2"><a href="#cmd-zoom"><code>mog zoom</code></a></li><li class="l2"><a href="#cmd-rename"><code>mog rename</code></a></li><li class="l2"><a href="#cmd-unpin"><code>mog unpin</code></a></li><li class="l2"><a href="#cmd-refresh"><code>mog refresh</code></a></li></ul></nav></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/attention.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

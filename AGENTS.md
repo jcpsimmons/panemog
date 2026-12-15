@@ -8,8 +8,18 @@ Read `README.md` first. These rules sit on top of it.
 - Default branch is `master`. Commit completed, verified edits locally without asking (stage only files you changed). Do not `git push` unless asked.
 - Lint: `uvx ruff check --select F --ignore F841 src tests`.
 - Tests: `env -u ZELLIJ -u ZELLIJ_SESSION_NAME -u ZELLIJ_PANE_ID PANEMOG_STATE_DIR="$(mktemp -d)" PYTHONPATH=src python3 -m unittest discover -s tests` (pytest gets a temp state dir from `tests/conftest.py`; never run tests against the real `~/.cache/panemog`, it prunes live pane state).
-- Site lives in `site/` and deploys to `https://panemog.pdl.wtf` via `vercel deploy --prod`.
+- Site lives in `site/` and deploys to `https://panemog.pdl.wtf` via `vercel deploy --prod`. Docs live under `site/docs/` and are generated (see "Docs site" below).
 - Homebrew formula lives in `~/github/homebrew-tap/panemog.rb`.
+
+## Docs site: update it in the same change, every time
+
+The docs at `https://panemog.pdl.wtf/docs/` are generated from `docs/pages/*.md` and the live argparse tree. They must never fall behind the code. Read `docs/AUTHORING.md` before touching them.
+
+- Any change to a command, flag, default, hotkey, config key, or user-visible behavior updates the owning page in `docs/pages/` in the same commit. No follow-ups, no "docs later".
+- New public subcommand: add it to exactly one page's `commands:` front matter, and add a `## \`mog <cmd>\`` section with `{{help <cmd>}}`.
+- Then run `python3 scripts/build_docs.py` and commit the regenerated `site/docs/` with the code. Never hand-edit `site/docs/*.html`.
+- `python3 scripts/build_docs.py --check` runs in CI and in `tests/test_docs_site.py`; a red docs check is a failing build, same as a test.
+- After shipping docs changes, deploy the site (`vercel deploy --prod` from `site/`) only when asked or when the task is a release.
 
 ## Zero third-party Python deps
 

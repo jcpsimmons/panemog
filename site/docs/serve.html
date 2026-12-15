@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Web cockpit | panemog docs</title>
+<meta name="description" content="A small token-authed web UI and JSON API for the grid, bound to localhost by default, for watching and nudging agents from a phone or another machine.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/serve">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Web cockpit | panemog docs">
+<meta property="og:description" content="A small token-authed web UI and JSON API for the grid, bound to localhost by default, for watching and nudging agents from a phone or another machine.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/serve">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>serve</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve" aria-current="page">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help serve</p><h1>Web cockpit</h1><p class="lede">A small token-authed web UI and JSON API for the grid, bound to localhost by default, for watching and nudging agents from a phone or another machine.</p><p><code>mog serve</code> starts a companion web cockpit for the live session: a page of pane cards with status, title, age and a tail of each pane, plus buttons to focus, <code>/clear</code>, answer <code>y</code> or <code>n</code>, or send a prompt. It is plain stdlib <code>http.server</code>, no dependencies, and it reads the same pane state the rest of panemog uses.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-serve"><code>mog serve</code></a></th><td>Start localhost/Tailscale companion web cockpit server</td></tr></tbody></table>
+<h2 id="cmd-serve"><a class="hash" href="#cmd-serve">#</a><code>mog serve</code></h2>
+<p>Serves the session named by <code>-s</code>, <code>$ZELLIJ_SESSION_NAME</code> or <code>[grid] session</code>. Defaults: bind <code>127.0.0.1</code>, port <code>8765</code>, a random bearer token generated at startup, snapshots pushed every <code>--interval 1.0</code> seconds, and <code>--lines 20</code> of scrollback per pane. The startup line prints the URL with the token in it.</p>
+<p>Binding and auth:</p>
+<ul><li>The default is loopback only. <code>--host</code> changes the address, so passing something other than <code>127.0.0.1</code> exposes the cockpit to that network and the token is then the only guard.</li><li><code>--tailscale</code> binds to this machine's Tailscale IPv4 address instead, and falls back to <code>127.0.0.1</code> with a warning when none is found.</li><li>The token is accepted as <code>Authorization: Bearer &lt;token&gt;</code>, as <code>?token=</code> in the URL, or from the cookie the page sets when you open the tokened URL. <code>--token</code> pins your own, and <code>--no-auth</code> removes it (not recommended outside localhost).</li><li>Privacy mode carries over: with <code>mog redact on</code>, titles, paths and pane tails in the cockpit are masked too.</li></ul>
+<p>Endpoints:</p>
+<div class="tbl"><table><thead><tr><th>Route</th><th>Auth</th><th>What it does</th></tr></thead><tbody><tr><td><code>GET /</code></td><td>token in URL</td><td>The web UI</td></tr><tr><td><code>GET /healthz</code></td><td>none</td><td><code>{&quot;ok&quot;: true}</code></td></tr><tr><td><code>GET /api/state</code></td><td>yes</td><td>JSON snapshot: <code>session</code>, <code>redacted</code>, <code>sound_enabled</code>, <code>counts</code>, <code>panes</code></td></tr><tr><td><code>GET /api/events</code></td><td>yes</td><td>Server-sent events with the same snapshots</td></tr><tr><td><code>POST /api/action</code></td><td>yes</td><td><code>{&quot;action&quot;: &quot;balance&quot;}</code>, <code>redact_toggle</code> or <code>sound_toggle</code></td></tr><tr><td><code>POST /api/pane/&lt;id&gt;/send</code></td><td>yes</td><td><code>{&quot;text&quot;: &quot;...&quot;, &quot;enter&quot;: true}</code></td></tr><tr><td><code>POST /api/pane/&lt;id&gt;/clear</code></td><td>yes</td><td>Sends <code>/clear</code></td></tr><tr><td><code>POST /api/pane/&lt;id&gt;/focus</code></td><td>yes</td><td>Focuses the pane</td></tr></tbody></table></div>
+<p>JSON request bodies are capped at 64 KB.</p>
+<pre><code class="lang-sh">mog serve                              # 127.0.0.1:8765, random token
+mog serve --port 9000 --token mytoken
+mog serve --tailscale                  # Tailscale IPv4 only
+mog serve --dry-run --json             # print the URL and settings, serve nothing</code></pre>
+<details class="help" open><summary><code>mog serve --help</code></summary><pre><code>usage: mog serve [-h] [--host HOST] [--port PORT] [--tailscale] [--token TOKEN]
+                 [--no-auth] [--interval INTERVAL] [--lines LINES] [-s SESSION]
+                 [--config CONFIG] [--dry-run] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --host HOST           Bind address (default: 127.0.0.1; overridden by --tailscale)
+  --port PORT           TCP listen port (default: 8765)
+  --tailscale           Bind to this host&#x27;s detected Tailscale IPv4 address (fallback
+                        127.0.0.1)
+  --token TOKEN         Explicit bearer token (default: random token generated on
+                        startup)
+  --no-auth             Disable bearer token authentication (not recommended outside
+                        localhost)
+  --interval INTERVAL   SSE push interval in seconds (default: 1.0)
+  --lines LINES         Scrollback lines per pane preview (default: 20)
+  -s, --session SESSION
+                        Zellij session name (defaults to $ZELLIJ_SESSION_NAME or
+                        config)
+  --config CONFIG       Path to panemog TOML config file
+  --dry-run             Print resolved cockpit URL and JSON configuration summary
+                        without serving
+  --json                Output JSON (with --dry-run)</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/stream">&larr; Stream privacy</a><a class="next" href="/docs/fun">Fun &rarr;</a></nav></main></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/serve.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Launch the grid | panemog docs</title>
+<meta name="description" content="One command builds a Zellij grid of agents, names every pane, and re-attaches later. Presets, templates, and checkpoints bring a layout back.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/launch">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Launch the grid | panemog docs">
+<meta property="og:description" content="One command builds a Zellij grid of agents, names every pane, and re-attaches later. Presets, templates, and checkpoints bring a layout back.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/launch">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>launch</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch" aria-current="page">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help launch</p><h1>Launch the grid</h1><p class="lede">One command builds a Zellij grid of agents, names every pane, and re-attaches later. Presets, templates, and checkpoints bring a layout back.</p><p><code>mog</code> with no arguments is the whole launch flow: read the grid from <code>~/.config/panemog/config.toml</code>, generate a Zellij layout, and start (or re-attach to) the session. Everything else on this page changes what goes into that layout, or saves it so you can get it back.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-launch"><code>mog launch</code></a></th><td>Launch or attach to the Zellij grid</td></tr><tr><th><a href="#cmd-preset"><code>mog preset</code></a></th><td>Save, inspect, delete, or run workspace presets</td></tr><tr><th><a href="#cmd-template"><code>mog template</code></a></th><td>Save, load, list, inspect, or delete multi-repo workspace blueprints</td></tr><tr><th><a href="#cmd-save"><code>mog save</code></a></th><td>Capture a recovery checkpoint snapshot of the live grid</td></tr><tr><th><a href="#cmd-restore"><code>mog restore</code></a></th><td>Rehydrate the grid from the latest (or named) snapshot checkpoint</td></tr><tr><th><a href="#cmd-splash"><code>mog splash</code></a></th><td>Preview the fullscreen animated ponysay intro splash for max aura</td></tr></tbody></table>
+<h2 id="cmd-launch"><a class="hash" href="#cmd-launch">#</a><code>mog launch</code></h2>
+<p><code>mog launch</code> is the default command, so bare <code>mog</code> and <code>mog launch</code> are the same thing. The grid comes from <code>[grid] rows</code> when your config sets it, otherwise from the agents you have installed. Every pane is an agent started through <code>mog _pane</code>, which wires up the live title and the hooks.</p>
+<p>How many of each agent you get depends on what is installed. <code>mog init</code> and the first launch look for <code>agy</code>, <code>claude</code>, <code>codex</code>, <code>grok</code>, <code>opencode</code> and <code>cursor-agent</code> on your PATH (an <code>[agents.&lt;name&gt;] command</code> you set counts too) and size the grid to match:</p>
+<div class="tbl"><table><thead><tr><th>Agents found</th><th>Grid</th></tr></thead><tbody><tr><td>1</td><td>2 over 2 of that agent</td></tr><tr><td>2</td><td>3 of the first over 3 of the second</td></tr><tr><td>3</td><td>all three over all three</td></tr><tr><td>4</td><td>2 over 2</td></tr><tr><td>5</td><td>2 over 3</td></tr><tr><td>6 or more</td><td>the first six, 3 over 3</td></tr><tr><td>none</td><td><code>mog</code> stops with a short message and exit code 1 (<code>--dry-run</code> still prints the layout)</td></tr></tbody></table></div>
+<p>Order follows the list above. Once your config sets <code>[grid] rows</code>, or you pass <code>--agents</code>, <code>--preset</code> or <code>--template</code>, that grid is used as written, and a missing agent gets a one-line note on stderr naming it and how to fix it.</p>
+<p>If a session with the configured name (default <code>panemog</code>) is already running, <code>mog</code> attaches to it instead of building a second one. Global flags go before the subcommand or after it: <code>mog --agents claude:3 launch</code> and <code>mog launch --agents claude:3</code> both work.</p>
+<h3 id="grid-flags"><a class="hash" href="#grid-flags">#</a>Grid flags</h3>
+<div class="tbl"><table><thead><tr><th>Flag</th><th>Effect</th></tr></thead><tbody><tr><td><code>--agents SPEC</code></td><td>Replace <code>[grid] rows</code> with a spec like <code>agy:3,claude:3</code>. A bare name counts as one pane (<code>agy,claude</code>).</td></tr><tr><td><code>--cols N</code></td><td>Panes per row. With <code>--agents</code> it sets the row width. Alone, it re-flows the configured agents into rows of N.</td></tr><tr><td><code>-C, --cwd DIR</code></td><td>Working directory for every pane. Default is the directory you ran <code>mog</code> from.</td></tr><tr><td><code>--slot-cwd DIR</code></td><td>Working directory for one slot. Repeat it, one per pane, in slot order (left to right, top to bottom).</td></tr><tr><td><code>--tint</code> / <code>--no-tint</code></td><td>Force <code>[grid] pane_tint</code> on or off for this launch.</td></tr><tr><td><code>--config PATH</code></td><td>Use another config file for the launch layout. Pane hooks and titles do not see it yet; set <code>PANEMOG_CONFIG</code> for a config that applies everywhere.</td></tr></tbody></table></div>
+<p>Without <code>--cols</code>, <code>--agents</code> picks the row width itself: up to 3 panes make one row, 4 panes make 2 by 2, and 5 or more use 3 per row. <code>claude:1,codex:2</code> with <code>--cols 2</code> gives a row of 2 over a row of 1.</p>
+<p>Panes are numbered by slot starting at 1, and <code>--slot-cwd</code> consumes values in that order. Give fewer values than panes and the remaining slots fall back to <code>--cwd</code> or your current directory.</p>
+<h3 id="preview-the-layout"><a class="hash" href="#preview-the-layout">#</a>Preview the layout</h3>
+<p><code>--dry-run</code> prints the generated KDL layout and exits. Nothing is launched and no session is touched, so it is the safe way to check what a flag combination does.</p>
+<h3 id="sessions"><a class="hash" href="#sessions">#</a>Sessions</h3>
+<p>The session name defaults to <code>[grid] session</code> (<code>panemog</code>). Use <code>-s NAME</code> to pick another.</p>
+<div class="tbl"><table><thead><tr><th>Flag</th><th>Effect</th></tr></thead><tbody><tr><td><code>-s, --session NAME</code></td><td>Launch or attach to this session name.</td></tr><tr><td><code>-N, --new</code></td><td>Start a new independent session next to the existing one: <code>panemog</code>, then <code>panemog-2</code>, <code>panemog-3</code>, and so on.</td></tr><tr><td><code>--fresh</code></td><td>Kill the existing session of that name and build a new grid in its place.</td></tr></tbody></table></div>
+<p>Running <code>mog</code> from inside the session it would attach to is refused with a hint to use <code>--new</code> or <code>-s</code>. An exited session of the same name is cleaned up and replaced.</p>
+<h3 id="other-flags"><a class="hash" href="#other-flags">#</a>Other flags</h3>
+<div class="tbl"><table><thead><tr><th>Flag</th><th>Effect</th></tr></thead><tbody><tr><td><code>--preset NAME</code></td><td>Launch a saved preset (see <code>mog preset</code>).</td></tr><tr><td><code>--template NAME</code></td><td>Launch a saved multi-repo template (see <code>mog template</code>).</td></tr><tr><td><code>--no-splash</code></td><td>Skip the intro splash (see <code>mog splash</code>). Setting <code>PANEMOG_NO_SPLASH=1</code> does the same.</td></tr><tr><td><code>--stream</code>, <code>--redact</code></td><td>Launch in livestream privacy mode: pane titles and live terminal PII are redacted.</td></tr><tr><td><code>--no-agent-context</code></td><td>Do not inject the small panemog pointer into the agents on launch.</td></tr></tbody></table></div>
+<details class="help" open><summary><code>mog launch --help</code></summary><pre><code>usage: mog launch [-h] [-s SESSION] [--agents AGENTS] [--cols COLS] [-C CWD]
+                  [--slot-cwd SLOT_CWD] [-N] [--fresh] [--dry-run] [--tint]
+                  [--no-tint] [--config CONFIG] [--preset PRESET]
+                  [--template TEMPLATE] [--no-splash] [--stream] [--no-agent-context]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name (default from config)
+  --agents AGENTS       Agent grid spec, e.g. agy:3,claude:3
+  --cols COLS           Number of columns per row
+  -C, --cwd CWD         Working directory for all panes
+  --slot-cwd SLOT_CWD   Per-slot working directory (repeatable, in slot order)
+  -N, --new             Launch a new independent session (e.g. panemog-2) instead of
+                        attaching
+  --fresh               Replace any existing session
+  --dry-run             Print generated KDL layout and exit
+  --tint                Enable subtle pane background tinting
+  --no-tint             Keep native terminal color scheme (default)
+  --config CONFIG       Path to config.toml
+  --preset PRESET       Launch a saved workspace preset by name
+  --template TEMPLATE   Launch a saved multi-repo template blueprint
+  --no-splash           Skip the fullscreen intro splash
+  --stream, --redact    Launch in livestream privacy mode (redacts pane titles, live
+                        terminal PII/secrets, and disables --remote-control)
+  --no-agent-context    Disable automatic panemog context pointer</code></pre></details>
+<h2 id="cmd-preset"><a class="hash" href="#cmd-preset">#</a><code>mog preset</code></h2>
+<p>A preset is a named grid shape: the rows of agents, the working directory of each slot, and optionally the session name, <code>pane_tint</code>, and <code>frame_style</code>. Presets live in <code>[presets.&lt;name&gt;]</code> tables in <code>config.toml</code>, so they are plain TOML you can also write by hand. Names match <code>[A-Za-z0-9_-]+</code>.</p>
+<p><code>mog preset save NAME</code> reads the active tab of the running session, groups its tiled panes into rows by position, and writes the agent and cwd of each pane. Floating panes are left out. <code>mog preset save --dry-run NAME</code> prints the TOML without writing it.</p>
+<pre><code class="lang-sh">mog preset save duo           # capture the live tab into config.toml
+mog preset list               # NAME, SESSION, SHAPE (3+3), PANES, AGENTS
+mog preset show duo           # print the [presets.duo] table (--json for JSON)
+mog preset run duo            # launch it
+mog --preset duo              # same as preset run, with launch flags
+mog preset delete duo         # remove the table, other config text is kept</code></pre>
+<p><code>preset run</code> accepts <code>--fresh</code>, <code>--dry-run</code>, and <code>-s</code>. For the rest of the launch flags (<code>--agents</code>, <code>--tint</code>, <code>--slot-cwd</code>), use <code>mog --preset NAME launch ...</code>. A preset's session name is used unless you pass <code>-s</code>.</p>
+<details class="help" open><summary><code>mog preset --help</code></summary><pre><code>usage: mog preset [-h] {save,list,show,delete,run} ...
+
+positional arguments:
+  {save,list,show,delete,run}
+    save                Save active tab layout as a preset
+    list                List saved workspace presets
+    show                Show a saved workspace preset
+    delete              Delete a saved workspace preset
+    run                 Launch a saved workspace preset
+
+options:
+  -h, --help            show this help message and exit</code></pre></details>
+<details class="help" open><summary><code>mog preset save --help</code></summary><pre><code>usage: mog preset save [-h] [-s SESSION] [--config CONFIG] [--dry-run] name
+
+positional arguments:
+  name                  Preset name ([A-Za-z0-9_-]+)
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml
+  --dry-run             Print preset TOML without writing config.toml</code></pre></details>
+<details class="help" open><summary><code>mog preset run --help</code></summary><pre><code>usage: mog preset run [-h] [--fresh] [--dry-run] [-s SESSION] [--config CONFIG] name
+
+positional arguments:
+  name                  Preset name
+
+options:
+  -h, --help            show this help message and exit
+  --fresh               Replace any existing session
+  --dry-run             Print generated KDL layout and exit
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-template"><a class="hash" href="#cmd-template">#</a><code>mog template</code></h2>
+<p>A template is a multi-repo blueprint: a preset plus the repo, branch, worktree flag, and last title of each pane. Use one when a day of work spans several checkouts and you want all of them back in one command. Templates are JSON files in <code>~/.config/panemog/templates/</code> (next to the config file, or <code>$PANEMOG_TEMPLATES_DIR</code>).</p>
+<p><code>mog template save NAME</code> captures the active tab the same way <code>preset save</code> does, then adds each pane's git hints. <code>template show</code> prints one pane per line with its agent, working directory, and branch (a worktree is marked <code>(wt)</code>).</p>
+<pre><code class="lang-sh">mog template save payments-day
+mog template list
+mog template show payments-day
+mog template load payments-day --new      # alias: template run
+mog --template payments-day               # same, via launch
+mog template delete payments-day</code></pre>
+<p><code>template load</code> takes <code>--fresh</code>, <code>-N/--new</code>, <code>--no-splash</code>, <code>-s</code>, and <code>--dry-run</code> (it prints the KDL and the Zellij command it would run; with <code>--json</code> it returns both). The template's <code>pane_tint</code>, <code>frame_style</code>, and <code>compact_bar</code> override your config for that launch.</p>
+<p>Presets and templates overlap on purpose. Pick a preset when the shape and cwds are all you need, and a template when you also want the branches and titles recorded.</p>
+<details class="help" open><summary><code>mog template --help</code></summary><pre><code>usage: mog template [-h] {save,load,run,list,show,delete} ...
+
+positional arguments:
+  {save,load,run,list,show,delete}
+    save                Save active grid as a template blueprint
+    load                Launch a saved template blueprint
+    run                 Alias for &#x27;template load&#x27;
+    list                List saved template blueprints
+    show                Show a saved template blueprint
+    delete              Delete a saved template blueprint
+
+options:
+  -h, --help            show this help message and exit</code></pre></details>
+<details class="help" open><summary><code>mog template save --help</code></summary><pre><code>usage: mog template save [-h] [-s SESSION] [--dry-run] [--json] [--config CONFIG] name
+
+positional arguments:
+  name                  Template blueprint name
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --dry-run             Preview without applying
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details>
+<details class="help" open><summary><code>mog template load --help</code></summary><pre><code>usage: mog template load [-h] [-s SESSION] [--dry-run] [--json] [--config CONFIG]
+                         [--fresh] [-N] [--no-splash]
+                         name
+
+positional arguments:
+  name                  Template blueprint name
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --dry-run             Preview without applying
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --fresh               Replace existing session
+  -N, --new             Launch new independent session
+  --no-splash           Skip intro splash</code></pre></details>
+<h2 id="cmd-save"><a class="hash" href="#cmd-save">#</a><code>mog save</code></h2>
+<p><code>mog save</code> writes a checkpoint of the running session: the rows and agents, every pane's working directory, its title, and the Claude or Codex session id when the hooks have seen one. The summary line counts how many panes are resumable.</p>
+<p>You rarely need to run it. While the watcher is running it checkpoints automatically every <code>[snapshots] auto_interval_seconds</code> (default 60, <code>0</code> disables). Checkpoints are stored per session under the panemog state directory, and only the newest 10 are kept.</p>
+<pre><code class="lang-sh">mog save                 # checkpoint the current session
+mog save --list          # list checkpoints, newest first
+mog save --dry-run       # show what would be saved
+mog save --json          # machine-readable output</code></pre>
+<p>The session defaults to the one you are inside (<code>$ZELLIJ_SESSION_NAME</code>), then <code>[grid] session</code>. Pass <code>-s NAME</code> for another.</p>
+<details class="help" open><summary><code>mog save --help</code></summary><pre><code>usage: mog save [-h] [--list] [--dry-run] [-s SESSION] [--json] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --list                List saved snapshots
+  --dry-run             Preview without saving
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-restore"><a class="hash" href="#cmd-restore">#</a><code>mog restore</code></h2>
+<p><code>mog restore</code> rebuilds a grid from a checkpoint after a crash, reboot, or accidental quit. The default is the latest snapshot, or pass a snapshot id from <code>--list</code>. Panes reopen in their saved working directories with the same agents in the same rows.</p>
+<p>By default <code>restore</code> resumes the agent conversations it can: Claude panes start with <code>--resume &lt;session id&gt;</code> and Codex panes with <code>resume &lt;session id&gt;</code>. Other agents, and panes with no recorded id, open fresh. Use <code>--no-resume</code> to open every pane fresh.</p>
+<pre><code class="lang-sh">mog restore --list            # checkpoints for the session
+mog restore                   # latest snapshot, resuming sessions
+mog restore 20261215T171032-385208-0000
+mog restore --no-resume       # saved cwds, fresh agents
+mog restore --fresh           # replace a running session of that name
+mog restore --dry-run         # print the restore KDL only</code></pre>
+<p>If the session is still running, <code>restore</code> refuses and points at <code>--fresh</code> or <code>-s NAME</code>. An exited session is replaced without a flag.</p>
+<details class="help" open><summary><code>mog restore --help</code></summary><pre><code>usage: mog restore [-h] [--list] [--resume] [--no-resume] [--fresh] [--dry-run]
+                   [-s SESSION] [--json] [--config CONFIG]
+                   [snapshot]
+
+positional arguments:
+  snapshot              Snapshot ID or &#x27;latest&#x27;
+
+options:
+  -h, --help            show this help message and exit
+  --list                List available snapshots
+  --resume              Resume saved Claude/Codex sessions (default)
+  --no-resume           Open fresh panes in saved CWDs without resuming
+  --fresh               Replace existing live session
+  --dry-run             Print generated restore KDL without launching
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-splash"><a class="hash" href="#cmd-splash">#</a><code>mog splash</code></h2>
+<p>The intro splash is a fullscreen animation: a random bundled pony says "welcome to panemog. i love you." and any key skips it. The renderer is pure Python and ships inside the package, so there is nothing to install. <code>mog splash</code> previews it on its own.</p>
+<pre><code class="lang-sh">mog splash                    # animated, uses [grid] splash_duration
+mog splash --duration 4       # seconds
+mog splash --static           # print the final frame once and exit
+mog splash --no-color         # plain text, no ANSI colors</code></pre>
+<p>During a launch, <code>[grid] splash</code> decides when it plays:</p>
+<div class="tbl"><table><thead><tr><th>Value</th><th>Plays</th></tr></thead><tbody><tr><td><code>&quot;new_session&quot;</code></td><td>When the launch creates a session (the default). Attaching to a running grid skips it.</td></tr><tr><td><code>&quot;first_run&quot;</code></td><td>Once, then never again (a marker file in the state directory).</td></tr><tr><td><code>&quot;always&quot;</code></td><td>On every launch and attach.</td></tr><tr><td><code>&quot;off&quot;</code></td><td>Never.</td></tr></tbody></table></div>
+<p>The splash only plays on a real terminal, and <code>--no-splash</code> or <code>PANEMOG_NO_SPLASH=1</code> beats the config.</p>
+<details class="help" open><summary><code>mog splash --help</code></summary><pre><code>usage: mog splash [-h] [--duration DURATION] [--static] [--no-color] [--config CONFIG]
+
+options:
+  -h, --help           show this help message and exit
+  --duration DURATION  Animation duration in seconds
+  --static             Print final frame once and exit
+  --no-color           Disable ANSI color escapes
+  --config CONFIG      Path to config.toml</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/install">&larr; Install and setup</a><a class="next" href="/docs/attention">Titles and attention &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-launch"><code>mog launch</code></a></li><li class="l3"><a href="#grid-flags">Grid flags</a></li><li class="l3"><a href="#preview-the-layout">Preview the layout</a></li><li class="l3"><a href="#sessions">Sessions</a></li><li class="l3"><a href="#other-flags">Other flags</a></li><li class="l2"><a href="#cmd-preset"><code>mog preset</code></a></li><li class="l2"><a href="#cmd-template"><code>mog template</code></a></li><li class="l2"><a href="#cmd-save"><code>mog save</code></a></li><li class="l2"><a href="#cmd-restore"><code>mog restore</code></a></li><li class="l2"><a href="#cmd-splash"><code>mog splash</code></a></li></ul></nav></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/launch.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

@@ -4,6 +4,8 @@ Run several AI coding agents (Claude Code, Codex, Antigravity's `agy`) side by s
 
 It's for people who already run agents in the terminal and keep losing track of which tab named "claude" is stuck on a `y/n` prompt. Panemog is a [Zellij](https://zellij.dev) layout plus hooks; your agents stay the stock CLIs.
 
+Full docs, one page per feature plus a CLI reference generated from the code: [panemog.pdl.wtf/docs](https://panemog.pdl.wtf/docs/)
+
 ![Six agents in a 3x2 grid, each pane titled with its task; one flashes READY when it finishes and one flashes WAIT on a permission prompt](docs/media/grid.gif)
 
 Try it in the [browser simulator](https://panemog.pdl.wtf/play) first, or watch the [walkthrough on YouTube](https://youtu.be/EMe1j1Km58E).

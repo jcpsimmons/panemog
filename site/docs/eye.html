@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Eye gaze | panemog docs</title>
+<meta name="description" content="Experimental. Your webcam picks the pane: look at an agent and it takes focus, and dictation follows your gaze.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/eye">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Eye gaze | panemog docs">
+<meta property="og:description" content="Experimental. Your webcam picks the pane: look at an agent and it takes focus, and dictation follows your gaze.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/eye">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>eye</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye" aria-current="page">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help eye</p><h1>Eye gaze</h1><p class="lede">Experimental. Your webcam picks the pane: look at an agent and it takes focus, and dictation follows your gaze.</p><p>Most webcam eye tracking is a mid CNN squinting at your pupils. <code>mog eye</code> runs UniGaze, a ViT gaze model, locally through ONNX and CoreML, intersects the gaze ray with your real screen, and focuses whichever pane you are looking at. It runs as its own background daemon, does not need CyberPet, and the video never leaves your machine. macOS only, and marked experimental.</p>
+<p>The model weights are not bundled. The first time you turn it on, panemog shows the download size, the sources and the licence, and asks. The UniGaze weights are licensed for non-commercial use only.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-eye"><code>mog eye</code></a></th><td>[experimental] Eye gaze: look at a pane to focus it, voice follows gaze</td></tr></tbody></table>
+<h2 id="cmd-eye"><a class="hash" href="#cmd-eye">#</a><code>mog eye</code></h2>
+<p>One command with subcommands. The ones you will use:</p>
+<ul><li><code>mog eye setup</code>: one-time install into its own venv. Shows the size and licence first and asks. Add <code>-y</code> to accept without the prompt.</li><li><code>mog eye focus</code>: look-to-focus. Offers setup the first time. Calibration is about 30 seconds.</li><li><code>mog eye eyes</code> and <code>mog eye follow</code>: the CyberPet's eyes, or the whole pet, follow your gaze.</li><li><code>mog eye voice on</code>: the pane you look at gets dictation (<strong>Cmd+Shift+M</strong>). It targets Claude Code and Antigravity. Closing your eyes for about 0.6 seconds, or saying "send it", submits.</li><li><code>mog eye model unigaze_h14</code>: switch model. The choices are <code>unigaze_b16</code> (default), <code>unigaze_l16</code> and <code>unigaze_h14</code>. Switching resets calibration.</li><li><code>mog eye status</code>, <code>cameras</code>, <code>tracks</code>, <code>export</code>, <code>calibrate</code>, <code>off</code>.</li></ul>
+<p>Hotkeys while it is running: <strong>Cmd+R</strong> recalibrates, <strong>Cmd+E</strong> stops. Zellij gets <strong>Alt+Shift+E</strong> (<code>mog eye off</code>) and <strong>Alt+Shift+C</strong> (recalibrate, only when tracking is active). <code>mog pet eye ...</code> is kept as an alias.</p>
+<p>Sessions are recorded as eye tracks by default (<code>--no-rec</code> turns it off). <code>mog eye tracks</code> lists them and <code>mog eye export --format json|csv|svg|blender|ae|all</code> writes them out.</p>
+<pre><code class="lang-sh">mog eye setup
+mog eye focus
+mog eye voice on
+mog eye model unigaze_l16
+mog eye status --json
+mog eye off</code></pre>
+<details class="help" open><summary><code>mog eye --help</code></summary><pre><code>usage: mog eye [-h] [-s SESSION] [--json] [--config CONFIG] [--camera CAMERA]
+               [--fps FPS] [--format FORMAT] [--out OUT] [--no-rec] [--flip-x]
+               [--flip-y] [--width WIDTH] [--height HEIGHT] [--no-calibrate] [--tui]
+               [--static] [--no-tui] [--if-active] [--model MODEL] [-y]
+               [target ...]
+
+Eye gaze pane focus (UniGaze, runs locally). Subcommands: status, focus, eyes, follow,
+off, toggle, calibrate, voice, setup, engine, cameras, tracks, export, topbar.
+
+positional arguments:
+  target                Eye subcommand and its argument (default: status). One of:
+                        status, on, eyes, start, follow, focus, reticle, off, stop,
+                        toggle, cameras, tracks, export, setup, install, engine,
+                        model, calibrate, topbar, voice
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --camera CAMERA       [experimental] Camera name or ID for eye capture
+  --fps FPS             [experimental] FPS for eye capture/export
+  --format, --fmt FORMAT
+                        Export format for eye export (json, csv, svg, blender, ae,
+                        all)
+  --out OUT             Output directory for eye export
+  --no-rec              Disable session eye-track recording
+  --flip-x              Flip horizontal camera gaze axis
+  --flip-y              Flip vertical camera gaze axis
+  --width WIDTH         Export canvas width (default: 1920)
+  --height HEIGHT       Export canvas height (default: 1080)
+  --no-calibrate        Skip the automatic first-run eye calibration
+  --tui                 Run fullscreen black calibration TUI in current terminal
+  --static              Use static multi-point X calibration instead of smooth pursuit
+  --no-tui              Queue calibration without opening a Zellij calibration pane
+  --if-active           Only act when eye tracking is active
+  --model MODEL         Eye gaze model: unigaze_b16 (default), unigaze_l16,
+                        unigaze_h14
+  -y, --yes             Accept the one-time eye model download without prompting</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/alerts">&larr; Sound and alerts</a><a class="next" href="/docs/stream">Stream privacy &rarr;</a></nav></main></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/eye.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

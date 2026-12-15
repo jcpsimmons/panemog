@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fun | panemog docs</title>
+<meta name="description" content="Aura farming for your terminal: CyberPet, an ambient synth loop, the arcade cabinet, a konami tunnel and a cartridge flex card.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/fun">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Fun | panemog docs">
+<meta property="og:description" content="Aura farming for your terminal: CyberPet, an ambient synth loop, the arcade cabinet, a konami tunnel and a cartridge flex card.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/fun">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>fun</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun" aria-current="page">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help fun</p><h1>Fun</h1><p class="lede">Aura farming for your terminal: CyberPet, an ambient synth loop, the arcade cabinet, a konami tunnel and a cartridge flex card.</p><p>None of this is load bearing, all of it is real code. <code>mog fun</code> lists the toys, and each also runs as <code>mog &lt;toy&gt;</code>. Pet and vibe are daemons that touch your screen and speakers, so they ship off. Scores, konami and cart are one-shot commands.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-fun"><code>mog fun</code></a></th><td>Aura-farming extras: pet, vibe, scores, konami, cart (run <code>mog fun</code> to list)</td></tr><tr><th><a href="#cmd-scores"><code>mog scores</code></a></th><td></td></tr><tr><th><a href="#cmd-pet"><code>mog pet</code></a></th><td></td></tr><tr><th><a href="#cmd-vibe"><code>mog vibe</code></a></th><td></td></tr><tr><th><a href="#cmd-konami"><code>mog konami</code></a></th><td></td></tr><tr><th><a href="#cmd-cart"><code>mog cart</code></a></th><td></td></tr></tbody></table>
+<h2 id="cmd-fun"><a class="hash" href="#cmd-fun">#</a><code>mog fun</code></h2>
+<p>Prints the list of toys and passes everything after the toy name straight through, so <code>mog fun scores --today</code> and <code>mog scores --today</code> are the same command.</p>
+<details class="help" open><summary><code>mog fun --help</code></summary><pre><code>usage: mog fun</code></pre></details>
+<h2 id="cmd-scores"><a class="hash" href="#cmd-scores">#</a><code>mog scores</code></h2>
+<p>The arcade cabinet and terminal SMV leaderboard. One raw token is one point: panemog scans your local Claude, Codex and Agy logs for the last <code>--days</code> (default 30), keeps a per-day total and a lifetime total, and ranks you on a ladder:</p>
+<div class="tbl"><table><thead><tr><th>Rank</th><th>Points</th></tr></thead><tbody><tr><td>COOKED NORMIE</td><td>0</td></tr><tr><td>MID OPERATOR</td><td>1M</td></tr><tr><td>REDPILLED CODER</td><td>10M</td></tr><tr><td>PANEMAXXED CHAD</td><td>100M</td></tr><tr><td>SIGMA WARLORD</td><td>500M</td></tr><tr><td>GIGACHAD OVERLORD</td><td>1B</td></tr></tbody></table></div>
+<p>The board also carries per-day counters for prompts, dones, acks, wins, overdrives and clears, and on a short board it fills in three classic 1983 CPU rivals (<code>--no-rivals</code> hides them). Initials come from <code>[retro] arcade_initials</code>, then <code>$USER</code>; set them with <code>--initials ABC</code>.</p>
+<pre><code class="lang-sh">mog scores                 # syncs token logs, then shows the cabinet
+mog scores --today
+mog scores --initials JCS
+mog scores --no-sync --json
+mog scores reset --yes</code></pre>
+<details class="help" open><summary><code>mog scores --help</code></summary><pre><code>usage: mog scores [-h] [--initials INITIALS] [--today] [--no-sync] [--days DAYS]
+                  [--reset] [-y] [--no-rivals] [--no-color] [--json] [--config CONFIG]
+                  [{show,sync,reset}]
+
+Arcade high-score cabinet and terminal SMV leaderboard
+
+positional arguments:
+  {show,sync,reset}    Scores action: show (default), sync (token backfill), or reset
+
+options:
+  -h, --help           show this help message and exit
+  --initials INITIALS  Set 3-character arcade cabinet initials in config.toml
+  --today              Show today&#x27;s score and stats only
+  --no-sync            Skip automatic local agent token log sync
+  --days DAYS          Token log lookback window in days (default: 30)
+  --reset              Reset saved high-score history (requires --yes in non-
+                       interactive shells)
+  -y, --yes            Confirm --reset non-interactively
+  --no-rivals          Hide classic 1983 Atari CPU rival entries on empty/short boards
+  --no-color           Disable ANSI neon CRT color output
+  --json               Output JSON
+  --config CONFIG      Path to config.toml</code></pre></details>
+<h2 id="cmd-pet"><a class="hash" href="#cmd-pet">#</a><code>mog pet</code></h2>
+<p>CyberPet is a click-through pixel mascot overlay that dashes to the pane that needs you, naps when everything is calm, and has 64 animations and a corpus of quips. The overlay is a small native macOS program that panemog compiles on first use. From the CLI, <code>once</code> picks a target from live pane states and prints the mood and an ASCII pet, and <code>tricks</code> lists the animations.</p>
+<p>Actions: <code>on</code>, <code>off</code>, <code>toggle</code>, <code>status</code>, <code>once</code>, <code>tricks</code>, <code>trick &lt;name&gt;</code>, <code>feed</code>, <code>play</code>, <code>say</code>, <code>quip</code>, <code>talk</code>, <code>pat</code>, <code>skin</code>, <code>mood</code>, <code>name</code>, <code>journal</code>, <code>game</code> and <code>eye</code>. <code>mog pet game missile</code> (or <code>breakout</code>) turns the overlay into an arcade game, and <strong>Alt+Shift+G</strong> toggles it. <code>mog pet eye ...</code> is an alias of [<code>mog eye</code>](/docs/eye).</p>
+<pre><code class="lang-sh">mog pet on
+mog pet trick random
+mog pet quip
+mog pet name BIGMOG
+mog pet game missile
+mog pet off</code></pre>
+<details class="help" open><summary><code>mog pet --help</code></summary><pre><code>usage: mog pet [-h] [-s SESSION] [--json] [--config CONFIG] [--camera CAMERA]
+               [--fps FPS] [--format FORMAT] [--out OUT] [--no-rec] [--flip-x]
+               [--flip-y] [--width WIDTH] [--height HEIGHT] [--no-calibrate] [--tui]
+               [--static] [--no-tui] [--if-active] [--model MODEL] [-y]
+               [{status,on,off,toggle,once,tricks,trick,feed,play,say,quip,talk,game,pat,skin,mood,name,journal,eye}]
+               [target ...]
+
+Aura-farming pixel mascot dashing to cooked panes
+
+positional arguments:
+  {status,on,off,toggle,once,tricks,trick,feed,play,say,quip,talk,game,pat,skin,mood,name,journal,eye}
+                        Pet action (default: status)
+  target                Optional target argument (trick, snack, toy, skin, chapter,
+                        name, message; `eye ...` is an alias of `mog eye ...`)
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --camera CAMERA       [experimental] Camera name or ID for eye capture
+  --fps FPS             [experimental] FPS for eye capture/export
+  --format, --fmt FORMAT
+                        Export format for eye export (json, csv, svg, blender, ae,
+                        all)
+  --out OUT             Output directory for eye export
+  --no-rec              Disable session eye-track recording
+  --flip-x              Flip horizontal camera gaze axis
+  --flip-y              Flip vertical camera gaze axis
+  --width WIDTH         Export canvas width (default: 1920)
+  --height HEIGHT       Export canvas height (default: 1080)
+  --no-calibrate        Skip the automatic first-run eye calibration
+  --tui                 Run fullscreen black calibration TUI in current terminal
+  --static              Use static multi-point X calibration instead of smooth pursuit
+  --no-tui              Queue calibration without opening a Zellij calibration pane
+  --if-active           Only act when eye tracking is active
+  --model MODEL         Eye gaze model: unigaze_b16 (default), unigaze_l16,
+                        unigaze_h14
+  -y, --yes             Accept the one-time eye model download without prompting</code></pre></details>
+<h2 id="cmd-vibe"><a class="hash" href="#cmd-vibe">#</a><code>mog vibe</code></h2>
+<p>An ambient Synthworld loop played through <code>afplay</code>. In <code>auto</code> mode it plays the chill track, and swells to the hyper track when 4 or more panes are working (<code>--threshold</code> changes the number). <code>chill</code> and <code>hyper</code> pin a track, <code>on</code> and <code>off</code> start and stop the daemon, and volume defaults to 0.20 (<code>--volume</code>). It respects Do Not Disturb.</p>
+<pre><code class="lang-sh">mog vibe on
+mog vibe hyper
+mog vibe status --json
+mog vibe off</code></pre>
+<details class="help" open><summary><code>mog vibe --help</code></summary><pre><code>usage: mog vibe [-h] [-s SESSION] [--volume VOLUME] [--threshold THRESHOLD] [--json]
+                [--config CONFIG]
+                [{on,off,toggle,status,chill,hyper}]
+
+Ambient Synthworld synth loop daemon (swells when 4+ panes are locked in)
+
+positional arguments:
+  {on,off,toggle,status,chill,hyper}
+                        Vibe action: on (auto-swell), off, toggle, status, chill, or
+                        hyper
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --volume VOLUME       Override vibe volume multiplier (default: 0.20)
+  --threshold THRESHOLD
+                        Working-pane threshold for auto-hyper swell (default: 4)
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-konami"><a class="hash" href="#cmd-konami">#</a><code>mog konami</code></h2>
+<p>A neon wireframe tunnel drawn full screen for 3.8 seconds by default (<code>--duration</code> changes it), then back to your prompt. <code>--static</code> prints one frame and exits, and <code>--no-color</code> drops the ANSI colors. The same tunnel plays inside <code>mog top</code> when you enter the konami code: up, up, down, down, left, right, left, right, B, A.</p>
+<details class="help" open><summary><code>mog konami --help</code></summary><pre><code>usage: mog konami [-h] [--duration DURATION] [--static] [--no-color] [--config CONFIG]
+
+Neon wireframe tunnel Easter egg for maximum terminal aura
+
+options:
+  -h, --help           show this help message and exit
+  --duration DURATION  Tunnel duration in seconds
+  --static             Print single frame and exit
+  --no-color           Disable ANSI color escapes
+  --config CONFIG      Path to config.toml</code></pre></details>
+<h2 id="cmd-cart"><a class="hash" href="#cmd-cart">#</a><code>mog cart</code></h2>
+<p>Exports a shareable Atari cartridge flex card for the live grid: session, initials, high score, rank, working, waiting and idle counts, the agent roster and your top panes. Rank here is its own ladder: COOKED (0), NORMIE (1), MID (2,500), CHAD (10,000), SIGMA (25,000), OVERLORD (50,000), GIGACHAD (100,000).</p>
+<p>By default it writes a PNG into a <code>cards/</code> folder in the panemog state dir and prints the path. <code>--ansi</code> prints the half-block card in the terminal instead. <code>-o -</code> writes the PNG to stdout, <code>--open</code> opens it, <code>--initials</code> overrides the initials, and <code>--redact</code> masks pane titles and paths so the card is safe to post.</p>
+<pre><code class="lang-sh">mog cart                      # write a PNG and print its path
+mog cart --ansi
+mog cart --redact -o card.png
+mog cart --json</code></pre>
+<details class="help" open><summary><code>mog cart --help</code></summary><pre><code>usage: mog cart [-h] [-s SESSION] [-o OUTPUT] [--ansi] [--open] [--initials INITIALS]
+                [--redact | --no-redact] [--no-color] [--json] [--config CONFIG]
+
+Export a shareable Atari cartridge PNG / ANSI flex card for your terminal SMV
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  -o, --output OUTPUT   Output PNG path (default: ~/.cache/panemog/cards/panemog-
+                        cart-&lt;ts&gt;.png; &#x27;-&#x27; for stdout)
+  --ansi                Print colorful terminal half-block cartridge card (+ inline
+                        image when supported)
+  --open                Open generated PNG using macOS open (or xdg-open on Linux)
+  --initials INITIALS   Override 1-3 character arcade player initials
+  --redact              Mask pane titles and private paths for livestreaming
+  --no-redact           Force unredacted pane titles on this card
+  --no-color            Disable ANSI color escapes in --ansi output
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/serve">&larr; Web cockpit</a><a class="next" href="/docs/config">Configuration &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-fun"><code>mog fun</code></a></li><li class="l2"><a href="#cmd-scores"><code>mog scores</code></a></li><li class="l2"><a href="#cmd-pet"><code>mog pet</code></a></li><li class="l2"><a href="#cmd-vibe"><code>mog vibe</code></a></li><li class="l2"><a href="#cmd-konami"><code>mog konami</code></a></li><li class="l2"><a href="#cmd-cart"><code>mog cart</code></a></li></ul></nav></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/fun.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

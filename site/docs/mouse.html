@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mouse and dictation | panemog docs</title>
+<meta name="description" content="Hover focus, Wispr Flow auto-Enter, and right-click, middle-click and Shift+right-click shortcuts that act on the pane under the cursor.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/mouse">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Mouse and dictation | panemog docs">
+<meta property="og:description" content="Hover focus, Wispr Flow auto-Enter, and right-click, middle-click and Shift+right-click shortcuts that act on the pane under the cursor.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/mouse">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>mouse</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse" aria-current="page">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help mouse</p><h1>Mouse and dictation</h1><p class="lede">Hover focus, Wispr Flow auto-Enter, and right-click, middle-click and Shift+right-click shortcuts that act on the pane under the cursor.</p><p>Hover over a pane and it takes focus. Dictate with Wispr Flow and Enter is pressed for you. Right-click clears a pane, middle-click zooms it, Shift+right-click clones it. Two pieces make that work: a small daemon (<code>mog mouse</code>) for hover and dictation, and a set of WezTerm mouse bindings (<code>mog setup-wezterm</code>) that call <code>mog clear-at</code>, <code>mog zoom-at</code> and <code>mog clone-at</code> with the terminal cell you clicked.</p>
+<p>Both pieces are macOS and WezTerm features. The daemon reads the cursor position and window bounds through macOS and needs accessibility access.</p>
+<p>Hover focus and Wispr auto-Enter are <strong>off by default</strong>. Turn both on for the current session with <code>mog mouse on</code> (saved per session name), or for every session with <code>hover_focus = true</code> and <code>wispr_auto_enter = true</code> under <code>[mouse]</code> in <code>config.toml</code>. The click bindings from <code>mog setup-wezterm</code> work either way.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-mouse"><code>mog mouse</code></a></th><td>Manage hover-to-focus and Wispr Flow dictation auto-enter daemon</td></tr><tr><th><a href="#cmd-clear-at"><code>mog clear-at</code></a></th><td>Send /clear (or custom command) to the agent pane at cell or cursor position</td></tr><tr><th><a href="#cmd-zoom-at"><code>mog zoom-at</code></a></th><td>Focus the Zellij pane at a cell or cursor position and toggle fullscreen zoom</td></tr><tr><th><a href="#cmd-clone-at"><code>mog clone-at</code></a></th><td>Clone the agent pane at a cell or cursor position into a new pane</td></tr></tbody></table>
+<h2 id="cmd-mouse"><a class="hash" href="#cmd-mouse">#</a><code>mog mouse</code></h2>
+<p>Controls the hover-focus and Wispr Flow auto-Enter daemon for a session. The daemon is one background process per session with a lock file, so starting it twice is harmless.</p>
+<p>Actions: <code>status</code> (the default), <code>start</code>, <code>stop</code>, <code>on</code>, <code>off</code>, <code>hover-on</code>, <code>hover-off</code>, <code>wispr-on</code>, <code>wispr-off</code>. <code>on</code> and <code>off</code> toggle both features, the <code>hover-</code> and <code>wispr-</code> forms toggle one, and any action that enables a feature starts the daemon. The flags are saved per session and override <code>config.toml</code> until changed again. <code>start</code> refuses when both are off. <code>--json</code> prints the status as JSON.</p>
+<p><strong>Hover focus.</strong> When the cursor rests on an agent pane for <code>hover_dwell_ms</code> (120 ms), that pane takes focus. It only fires when the frontmost window is WezTerm showing this session, only on agent panes (not shells or plugin panes), not while a floating pane is visible, and not while eye tracking is driving focus. A pane that was hover-focused keeps its <code>READY</code> flash until you click it.</p>
+<p><strong>Wispr Flow auto-Enter.</strong> The daemon watches Wispr Flow's local <code>flow.sqlite</code> for new dictation rows from the app in <code>wispr_app_bundle</code> (WezTerm by default). After <code>wispr_enter_delay_ms</code> (200 ms) it waits up to 900 ms for the pasted text to show on the focused agent pane's screen, then sends Enter. A dictated prompt lands and submits without touching the keyboard. It only acts on an agent pane, and <code>mog mouse</code> status reports <code>db missing</code> when <code>flow.sqlite</code> is not at <code>wispr_db_path</code>.</p>
+<pre><code class="lang-toml">[mouse]
+hover_focus = true         # default false; true turns it on for every session
+hover_dwell_ms = 120
+wispr_auto_enter = true    # default false
+wispr_enter_delay_ms = 200
+wispr_app_bundle = &quot;com.github.wez.wezterm&quot;
+wispr_db_path = &quot;~/Library/Application Support/Wispr Flow/flow.sqlite&quot;
+drag_resize = false     # false: clicking a pane border focuses it instead of resizing</code></pre>
+<details class="help" open><summary><code>mog mouse --help</code></summary><pre><code>usage: mog mouse [-h] [-s SESSION] [--json] [--config CONFIG]
+                 [{status,start,stop,on,off,hover-on,hover-off,wispr-on,wispr-off}]
+
+positional arguments:
+  {status,start,stop,on,off,hover-on,hover-off,wispr-on,wispr-off}
+                        Daemon action (default: status)
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="the-click-shortcuts"><a class="hash" href="#the-click-shortcuts">#</a>The click shortcuts</h2>
+<p><code>mog setup-wezterm</code> writes a managed block into <code>~/.wezterm.lua</code> (re-run it to update, <code>--remove</code> to take it out). The block binds three mouse buttons inside Zellij:</p>
+<div class="tbl"><table><thead><tr><th>Click</th><th>Runs</th><th>Does</th></tr></thead><tbody><tr><td>Right-click</td><td><code>mog clear-at</code></td><td>Sends <code>/clear</code> to the pane under the cursor</td></tr><tr><td>Middle-click</td><td><code>mog zoom-at</code></td><td>Focuses the pane and toggles fullscreen</td></tr><tr><td>Shift+right-click</td><td><code>mog clone-at</code></td><td>Clones the pane, same directory and agent</td></tr></tbody></table></div>
+<p>Each binding converts the cursor position to a terminal cell and passes <code>--col</code> and <code>--row</code> along with the window size. You can call the same commands by hand with explicit cell coordinates. Cells are 0-based, measured from the top-left of the terminal viewport. The commands match the cell against the live Zellij pane geometry of the active tab: a visible floating pane wins over the tiled panes under it, and when a pane is zoomed only that pane can match.</p>
+<p><code>--from-cursor</code> resolves the cell from the live macOS cursor instead. It needs <code>--cols</code>, <code>--rows</code>, <code>--pane-px WxH</code> and <code>--win-px WxH</code>, and cannot be combined with <code>--col</code> or <code>--row</code>. <code>--title</code> supplies the window title so the session can be inferred (<code>panemog | ...</code>), <code>-s</code> names it outright, <code>--dry-run</code> resolves the pane without acting, and <code>--json</code> prints the result as JSON.</p>
+<h2 id="cmd-clear-at"><a class="hash" href="#cmd-clear-at">#</a><code>mog clear-at</code></h2>
+<p>Sends <code>/clear</code> and Enter to the agent pane at a cell. It first sends Ctrl+U to wipe anything half typed on the prompt line (<code>--no-clear-line</code> skips that), and <code>--command TEXT</code> sends something other than <code>/clear</code>. A target that is not an agent pane is refused unless you pass <code>--any</code>.</p>
+<pre><code class="lang-sh">mog clear-at --col 75 --row 3
+mog clear-at --col 75 --row 3 --dry-run --json</code></pre>
+<details class="help" open><summary><code>mog clear-at --help</code></summary><pre><code>usage: mog clear-at [-h] [--col COL] [--row ROW] [--from-cursor] [--cols COLS]
+                    [--rows ROWS] [--pane-px PANE_PX] [--win-px WIN_PX] [--dpi DPI]
+                    [--tab-bar TAB_BAR] [--tab-bar-bottom TAB_BAR_BOTTOM]
+                    [--title TITLE] [--pid PID] [-s SESSION] [--dry-run] [--json]
+                    [--config CONFIG] [--command COMMAND] [--any] [--no-clear-line]
+
+options:
+  -h, --help            show this help message and exit
+  --col COL             0-based terminal column
+  --row ROW             0-based terminal row
+  --from-cursor         Resolve target cell from current macOS mouse cursor and
+                        WezTerm window
+  --cols COLS           Terminal viewport columns
+  --rows ROWS           Terminal viewport rows
+  --pane-px PANE_PX     Pane pixel dimensions WxH
+  --win-px WIN_PX       Window pixel dimensions WxH
+  --dpi DPI             Display DPI (e.g. 144)
+  --tab-bar TAB_BAR     Whether WezTerm tab bar is visible (0|1)
+  --tab-bar-bottom TAB_BAR_BOTTOM
+                        Whether WezTerm tab bar is at bottom (0|1)
+  --title TITLE         Pane title string (used to infer session)
+  --pid PID             Optional window/pane process ID
+  -s, --session SESSION
+                        Zellij session name
+  --dry-run             Resolve target pane without applying action
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --command COMMAND     Command to send (default: /clear)
+  --any                 Allow targeting non-agent panes (shells, popups)
+  --no-clear-line       Skip sending Ctrl+U before writing the command</code></pre></details>
+<h2 id="cmd-zoom-at"><a class="hash" href="#cmd-zoom-at">#</a><code>mog zoom-at</code></h2>
+<p>Focuses the pane at a cell, clears its <code>READY</code> flash, and toggles Zellij fullscreen. Run it again on the same cell to zoom back out.</p>
+<pre><code class="lang-sh">mog zoom-at --col 75 --row 3</code></pre>
+<details class="help" open><summary><code>mog zoom-at --help</code></summary><pre><code>usage: mog zoom-at [-h] [--col COL] [--row ROW] [--from-cursor] [--cols COLS]
+                   [--rows ROWS] [--pane-px PANE_PX] [--win-px WIN_PX] [--dpi DPI]
+                   [--tab-bar TAB_BAR] [--tab-bar-bottom TAB_BAR_BOTTOM]
+                   [--title TITLE] [--pid PID] [-s SESSION] [--dry-run] [--json]
+                   [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --col COL             0-based terminal column
+  --row ROW             0-based terminal row
+  --from-cursor         Resolve target cell from current macOS mouse cursor and
+                        WezTerm window
+  --cols COLS           Terminal viewport columns
+  --rows ROWS           Terminal viewport rows
+  --pane-px PANE_PX     Pane pixel dimensions WxH
+  --win-px WIN_PX       Window pixel dimensions WxH
+  --dpi DPI             Display DPI (e.g. 144)
+  --tab-bar TAB_BAR     Whether WezTerm tab bar is visible (0|1)
+  --tab-bar-bottom TAB_BAR_BOTTOM
+                        Whether WezTerm tab bar is at bottom (0|1)
+  --title TITLE         Pane title string (used to infer session)
+  --pid PID             Optional window/pane process ID
+  -s, --session SESSION
+                        Zellij session name
+  --dry-run             Resolve target pane without applying action
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-clone-at"><a class="hash" href="#cmd-clone-at">#</a><code>mog clone-at</code></h2>
+<p>Clones the agent pane at a cell into a new pane in the same directory, then rebalances the grid. <code>--agent NAME</code> launches a different agent, <code>-f</code> makes the clone float and skips the balance, and <code>--no-balance</code> leaves the layout alone. Like <code>mog clone</code>, a tiled clone has no direction flag, so in a launched grid use <code>-f</code>.</p>
+<pre><code class="lang-sh">mog clone-at --col 75 --row 3 -f
+mog clone-at --col 75 --row 3 --agent codex --dry-run</code></pre>
+<details class="help" open><summary><code>mog clone-at --help</code></summary><pre><code>usage: mog clone-at [-h] [--col COL] [--row ROW] [--from-cursor] [--cols COLS]
+                    [--rows ROWS] [--pane-px PANE_PX] [--win-px WIN_PX] [--dpi DPI]
+                    [--tab-bar TAB_BAR] [--tab-bar-bottom TAB_BAR_BOTTOM]
+                    [--title TITLE] [--pid PID] [-s SESSION] [--dry-run] [--json]
+                    [--config CONFIG] [--agent AGENT] [-f] [--no-balance]
+
+options:
+  -h, --help            show this help message and exit
+  --col COL             0-based terminal column
+  --row ROW             0-based terminal row
+  --from-cursor         Resolve target cell from current macOS mouse cursor and
+                        WezTerm window
+  --cols COLS           Terminal viewport columns
+  --rows ROWS           Terminal viewport rows
+  --pane-px PANE_PX     Pane pixel dimensions WxH
+  --win-px WIN_PX       Window pixel dimensions WxH
+  --dpi DPI             Display DPI (e.g. 144)
+  --tab-bar TAB_BAR     Whether WezTerm tab bar is visible (0|1)
+  --tab-bar-bottom TAB_BAR_BOTTOM
+                        Whether WezTerm tab bar is at bottom (0|1)
+  --title TITLE         Pane title string (used to infer session)
+  --pid PID             Optional window/pane process ID
+  -s, --session SESSION
+                        Zellij session name
+  --dry-run             Resolve target pane without applying action
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --agent AGENT         Override agent to launch in cloned pane
+  -f, --floating        Open cloned pane floating
+  --no-balance          Skip auto-balance</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/diverge">&larr; Divergence</a><a class="next" href="/docs/alerts">Sound and alerts &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-mouse"><code>mog mouse</code></a></li><li class="l2"><a href="#the-click-shortcuts">The click shortcuts</a></li><li class="l2"><a href="#cmd-clear-at"><code>mog clear-at</code></a></li><li class="l2"><a href="#cmd-zoom-at"><code>mog zoom-at</code></a></li><li class="l2"><a href="#cmd-clone-at"><code>mog clone-at</code></a></li></ul></nav></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/mouse.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

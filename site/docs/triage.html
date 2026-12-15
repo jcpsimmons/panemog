@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Triage and peek | panemog docs</title>
+<meta name="description" content="Answer prompts, skim scrollback, and check context fill across every pane without leaving the one you are in.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/triage">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Triage and peek | panemog docs">
+<meta property="og:description" content="Answer prompts, skim scrollback, and check context fill across every pane without leaving the one you are in.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/triage">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>triage</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage" aria-current="page">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help triage</p><h1>Triage and peek</h1><p class="lede">Answer prompts, skim scrollback, and check context fill across every pane without leaving the one you are in.</p><p>Six agents means six places something can be stuck. These commands read the panes for you: a ranked inbox you can answer from, a live deck, a one-screen digest, a scrollback peek, a context meter, and an activity log. None of them steals focus unless you ask.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-inbox"><code>mog inbox</code></a></th><td>Floating triage inbox for cooked, waiting, and ready panes</td></tr><tr><th><a href="#cmd-top"><code>mog top</code></a></th><td>Live interactive TUI command deck so you keep frame across all panes</td></tr><tr><th><a href="#cmd-digest"><code>mog digest</code></a></th><td>Show a compact multi-pane tail digest for waiting, ready, and idle panes</td></tr><tr><th><a href="#cmd-peek"><code>mog peek</code></a></th><td>Peek at the trimmed scrollback tail of a pane without switching focus</td></tr><tr><th><a href="#cmd-context"><code>mog context</code></a></th><td>Show per-pane context-window fill percentage, tokens, and idle heat aging</td></tr><tr><th><a href="#cmd-history"><code>mog history</code></a></th><td>Show timestamped session activity log and sprint replay summary</td></tr></tbody></table>
+<h2 id="cmd-inbox"><a class="hash" href="#cmd-inbox">#</a><code>mog inbox</code></h2>
+<p>An interactive queue of the panes that need you: <code>WAIT</code> first, then <code>READY</code>, then idle. Each row shows the pane's title, how long it has waited, its folder, and a short preview of its screen with box borders stripped. It refreshes every <code>--interval</code> seconds (default 1.5).</p>
+<div class="tbl"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td><code>j</code> / <code>k</code> or arrows</td><td>move the selection</td></tr><tr><td><code>Enter</code> or <code>1</code> to <code>9</code></td><td>focus that pane and close the inbox</td></tr><tr><td><code>z</code></td><td>focus the pane and toggle fullscreen</td></tr><tr><td><code>y</code> / <code>n</code></td><td>type <code>y</code> or <code>n</code> and Enter into the selected pane</td></tr><tr><td><code>c</code></td><td>send <code>/clear</code> to the selected pane</td></tr><tr><td><code>r</code></td><td>refresh now</td></tr><tr><td><code>q</code> or <code>Esc</code></td><td>close</td></tr></tbody></table></div>
+<p>Replies land in the pane without moving your focus, so you can clear a whole stack of permission prompts in a few keystrokes. <code>--waiting-only</code> hides plain idle panes. <code>--once</code> prints one snapshot and exits, and <code>--json</code> prints the items with counts for scripts.</p>
+<p>Bound to <strong>Alt+Shift+I</strong> by <code>mog setup-zellij</code>.</p>
+<details class="help" open><summary><code>mog inbox --help</code></summary><pre><code>usage: mog inbox [-h] [-s SESSION] [--waiting-only] [--once] [--json]
+                 [--interval INTERVAL] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --waiting-only        Include only waiting and flashing-ready panes (exclude plain
+                        idle panes)
+  --once                Print one inbox snapshot and exit
+  --json                Output inbox items as JSON
+  --interval INTERVAL   Refresh interval in seconds (default: 1.5)
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-top"><a class="hash" href="#cmd-top">#</a><code>mog top</code></h2>
+<p>A live command deck over all panes: status glyph, agent, age, title, folder, branch, and the last prompt. It is the same view as <code>mog status --watch</code>. Pick a row with <code>j</code> and <code>k</code> or <code>1</code> to <code>9</code>, then act on it with one key.</p>
+<div class="tbl"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody><tr><td><code>Enter</code></td><td>focus the pane and close the deck</td></tr><tr><td><code>z</code></td><td>focus and zoom</td></tr><tr><td><code>p</code></td><td>peek at the last lines of the pane in the footer</td></tr><tr><td><code>c</code></td><td>send <code>/clear</code></td></tr><tr><td><code>x</code></td><td>close the pane, refused while it is working or waiting</td></tr><tr><td><code>b</code></td><td>balance the grid</td></tr><tr><td><code>r</code></td><td>refresh titles and colors</td></tr><tr><td><code>i</code></td><td>open the inbox</td></tr><tr><td><code>s</code> / <code>v</code></td><td>toggle Atari sound or privacy redaction</td></tr><tr><td><code>q</code> or <code>Esc</code></td><td>close</td></tr></tbody></table></div>
+<p><code>--keep-open</code> stays in the deck after you focus a pane, <code>--interval</code> sets the refresh rate (default 1.0), and <code>--once</code> prints one snapshot.</p>
+<p>Bound to <strong>Alt+Shift+T</strong> by <code>mog setup-zellij</code>.</p>
+<details class="help" open><summary><code>mog top --help</code></summary><pre><code>usage: mog top [-h] [-s SESSION] [--interval INTERVAL] [--once] [--keep-open]
+               [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --interval INTERVAL   Refresh interval in seconds (default: 1.0)
+  --once                Render one snapshot and exit
+  --keep-open           Stay open after focusing a pane
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-digest"><a class="hash" href="#cmd-digest">#</a><code>mog digest</code></h2>
+<p>Prints the last few lines of every pane that is waiting, ready, or idle, most urgent first, so one screen tells you what each agent last said. <code>-n</code> sets lines per pane (default 4). <code>--all</code> adds working, fresh, and untracked panes. <code>--summarize</code> adds a one-line summary beside each tail, and <code>--json</code> outputs everything.</p>
+<details class="help" open><summary><code>mog digest --help</code></summary><pre><code>usage: mog digest [-h] [--all] [-n LINES] [--summarize] [--json] [-s SESSION]
+                  [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --all                 Include all non-plugin panes (working, fresh, and untracked)
+  -n, --lines LINES     Number of trailing lines per pane (default: 4)
+  --summarize           Include a concise 1-line summary alongside each pane tail
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-peek"><a class="hash" href="#cmd-peek">#</a><code>mog peek</code></h2>
+<p>Shows the trimmed tail of one pane without switching focus. The target is a pane id such as <code>3</code> or <code>terminal_3</code>, or a substring of its title. With no target in a terminal it opens a picker. <code>-n</code> sets the line count (default 15), <code>--full</code> reads the whole scrollback instead of the viewport, <code>--ansi</code> keeps colors, and <code>--json</code> outputs the text. <code>--wait</code> holds a floating popup open until you press <code>q</code> or Enter.</p>
+<details class="help" open><summary><code>mog peek --help</code></summary><pre><code>usage: mog peek [-h] [-n LINES] [--full] [--ansi] [--json] [--wait] [-s SESSION]
+                [--config CONFIG]
+                [target]
+
+positional arguments:
+  target                Target pane ID (3 or terminal_3) or title substring
+
+options:
+  -h, --help            show this help message and exit
+  -n, --lines LINES     Number of trailing lines to show (default: 15)
+  --full                Capture full scrollback instead of viewport only
+  --ansi                Preserve ANSI colors and styling
+  --json                Output JSON
+  --wait                Wait for q or Enter before closing (for floating popup usage)
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-context"><a class="hash" href="#cmd-context">#</a><code>mog context</code></h2>
+<p>Shows how full each pane's context window is, read from the agent's own transcript, along with token counts and idle heat. Windows are matched by model, with 200k as the default. The context badge warns at 80 percent. Heat ages an idle pane by time since its last status change: <code>warm</code> after 5 minutes, <code>stale</code> after 15, <code>cold</code> after 30, so you can spot the agents you forgot. Filter with <code>-p &lt;pane&gt;</code> or <code>--agent &lt;name&gt;</code>, and use <code>--json</code> for scripts.</p>
+<details class="help" open><summary><code>mog context --help</code></summary><pre><code>usage: mog context [-h] [-p PANE] [--agent AGENT] [--json] [-s SESSION]
+                   [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -p, --pane PANE       Filter by pane ID or title
+  --agent AGENT         Filter by agent name
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-history"><a class="hash" href="#cmd-history">#</a><code>mog history</code></h2>
+<p>An activity log of pane events: titles set, turns finished, waits resolved, <code>/clear</code> resets, and pinned titles. Each row carries the time, pane, agent, event, duration, title, and repo. <code>--today</code> or <code>--since 2h</code> (also <code>30m</code>, <code>1d</code>, <code>yesterday</code>) bounds the window, <code>-p</code> and <code>--agent</code> filter, <code>--limit</code> caps the rows (default 40), and <code>--summary</code> appends a sprint summary: turns, waits resolved, active and waiting time per agent, repos touched, and titles. <code>--json</code> outputs the report.</p>
+<details class="help" open><summary><code>mog history --help</code></summary><pre><code>usage: mog history [-h] [--today] [--since SINCE] [-s SESSION] [-p PANE]
+                   [--agent AGENT] [--summary] [--limit LIMIT] [--json]
+                   [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --today               Show activity since local midnight today with summary
+  --since SINCE         Show activity since time spec (e.g. today, yesterday, 30m, 2h,
+                        1d, 7d)
+  -s, --session SESSION
+                        Filter by Zellij session name
+  -p, --pane PANE       Filter by pane ID (e.g. 3 or terminal_3)
+  --agent AGENT         Filter by agent name (e.g. agy, claude, codex)
+  --summary             Include sprint summary footer
+  --limit LIMIT         Maximum number of recent events to show (default: 40)
+  --json                Output JSON report
+  --config CONFIG       Path to config.toml</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/attention">&larr; Titles and attention</a><a class="next" href="/docs/grid">Grid control &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-inbox"><code>mog inbox</code></a></li><li class="l2"><a href="#cmd-top"><code>mog top</code></a></li><li class="l2"><a href="#cmd-digest"><code>mog digest</code></a></li><li class="l2"><a href="#cmd-peek"><code>mog peek</code></a></li><li class="l2"><a href="#cmd-context"><code>mog context</code></a></li><li class="l2"><a href="#cmd-history"><code>mog history</code></a></li></ul></nav></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/triage.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

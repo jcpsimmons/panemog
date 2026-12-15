@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sound and alerts | panemog docs</title>
+<meta name="description" content="Cooldown-gated, focus-aware macOS sounds and spoken alerts when a pane needs you, plus a maximalist Atari 2600 sound bank.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/alerts">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Sound and alerts | panemog docs">
+<meta property="og:description" content="Cooldown-gated, focus-aware macOS sounds and spoken alerts when a pane needs you, plus a maximalist Atari 2600 sound bank.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/alerts">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>alerts</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts" aria-current="page">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help alerts</p><h1>Sound and alerts</h1><p class="lede">Cooldown-gated, focus-aware macOS sounds and spoken alerts when a pane needs you, plus a maximalist Atari 2600 sound bank.</p><p>Two separate systems share this page. <code>mog alert</code> is the practical one: when a pane goes <code>WAIT</code> or finishes, panemog plays a macOS system sound and can speak the pane title. <code>mog sound</code> is the aura one: 24 synthesized Atari 2600 cues for hover, balance, close, boot and the 6-up overdrive. Both are macOS only (they shell out to <code>afplay</code> and <code>say</code>), both respect Do Not Disturb, and both are off by default. The GIFs on this page are silent.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-alert"><code>mog alert</code></a></th><td>Inspect or test focus-aware sound and spoken alerts</td></tr><tr><th><a href="#cmd-sound"><code>mog sound</code></a></th><td>Toggle or test maximalist Atari 2600 SFX mode (on/off)</td></tr></tbody></table>
+<h2 id="cmd-alert"><a class="hash" href="#cmd-alert">#</a><code>mog alert</code></h2>
+<p>Inspects or tests focus-aware alerts. The alerts themselves fire from the attention flasher, once per WAIT or READY event, so there is nothing to run: set <code>[alerts]</code> in <code>config.toml</code> and the grid does the rest.</p>
+<p>An alert is skipped when any of these is true:</p>
+<ul><li>Both <code>sound_enabled</code> and <code>speak_enabled</code> are off (the defaults).</li><li>The pane is focused and <code>only_when_unfocused</code> is on (the default).</li><li>macOS Do Not Disturb is active and <code>respect_dnd</code> is on (the default).</li><li>The same pane and mode alerted less than <code>cooldown_seconds</code> ago (default 15).</li><li>Spoken alerts only: privacy mode is on (see <a href="/docs/stream">Stream privacy</a>), so pane titles never get read aloud.</li></ul>
+<pre><code class="lang-toml">[alerts]
+sound_enabled = true
+waiting_sound = &quot;Glass&quot;     # system sound name or a path to an .aiff/.caf/.wav
+done_sound = &quot;Pop&quot;
+speak_enabled = true
+speak_voice = &quot;Samantha&quot;    # empty means the system voice
+speak_rate = 200
+cooldown_seconds = 15
+only_when_unfocused = true
+respect_dnd = true</code></pre>
+<p>Sound names resolve against <code>/System/Library/Sounds</code>. Spoken text is the pane title followed by <code>waiting</code> or <code>ready</code>, falling back to the agent name when the pane has no title yet.</p>
+<p><code>mog alert status</code> is read only. <code>mog alert test</code> plays what you configured right now (<code>--sound</code>, <code>--speak</code>, <code>--mode waiting|done</code>), so run it when you want to hear it.</p>
+<pre><code class="lang-sh">mog alert status
+mog alert status --json
+mog alert test --mode done --sound
+mog alert test --speak</code></pre>
+<details class="help" open><summary><code>mog alert --help</code></summary><pre><code>usage: mog alert [-h] {status,test} ...
+
+positional arguments:
+  {status,test}
+    status       Show [alerts] configuration, DND state, and resolved sound paths
+    test         Test sound and/or spoken alerts immediately
+
+options:
+  -h, --help     show this help message and exit</code></pre></details>
+<details class="help" open><summary><code>mog alert status --help</code></summary><pre><code>usage: mog alert status [-h] [--json] [--config CONFIG]
+
+options:
+  -h, --help       show this help message and exit
+  --json           Output JSON
+  --config CONFIG  Path to config.toml</code></pre></details>
+<details class="help" open><summary><code>mog alert test --help</code></summary><pre><code>usage: mog alert test [-h] [--mode {waiting,done}] [--sound] [--speak]
+                      [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --mode {waiting,done}
+                        Alert mode to test (default: waiting)
+  --sound               Test sound alert
+  --speak               Test spoken alert
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-sound"><a class="hash" href="#cmd-sound">#</a><code>mog sound</code></h2>
+<p>Turns the Atari 2600 sound bank on or off and previews cues. The bank is 24 base cues plus 69 variants synthesized from the Atari SF2 samples: hover pentatonic notes per slot (<code>hover_1</code> to <code>hover_6</code>), per-agent done cues, <code>ack_combo_1</code> to <code>ack_combo_4</code>, <code>balance_snap</code>, <code>pane_add</code>, <code>pane_close</code>, <code>popup_open</code>, <code>waiting_boss</code>, <code>boot_fanfare</code>, <code>overdrive_6up</code> and more.</p>
+<p>State is a sentinel file in the panemog state dir, so the toggle is instant and survives restarts. Precedence is the <code>PANEMOG_SOUND</code> environment variable (<code>1</code> or <code>0</code>), then the sentinel, then <code>enabled</code> under <code>[sound]</code> in <code>config.toml</code>. Cues are skipped while Do Not Disturb is active unless you set <code>respect_dnd = false</code> there.</p>
+<p>Bound to <strong>Alt+Shift+S</strong> by <code>mog setup-zellij</code>, which runs <code>mog sound toggle</code>.</p>
+<pre><code class="lang-sh">mog sound on
+mog sound status
+mog sound test overdrive_6up
+mog sound test hover_3 --volume 0.5
+mog sound test ack_combo --combo 3</code></pre>
+<p><code>mog sound test</code> always plays, even with the bank off, and exits non-zero when the cue name is unknown.</p>
+<details class="help" open><summary><code>mog sound --help</code></summary><pre><code>usage: mog sound [-h] [--slot SLOT] [--agent AGENT] [--combo COMBO] [--volume VOLUME]
+                 [--json] [--config CONFIG]
+                 [{on,off,toggle,status,test}] [cue]
+
+positional arguments:
+  {on,off,toggle,status,test}
+                        Sound action: on, off, toggle, status, or test
+  cue                   Cue name for &#x27;mog sound test [cue]&#x27;
+
+options:
+  -h, --help            show this help message and exit
+  --slot SLOT           Slot 1-6 for hover cue test
+  --agent AGENT         Agent name (agy/claude/codex) for done cue test
+  --combo COMBO         Combo tier 1-4 for ack_combo test
+  --volume VOLUME       Override playback volume multiplier
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/mouse">&larr; Mouse and dictation</a><a class="next" href="/docs/eye">Eye gaze &rarr;</a></nav></main></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/alerts.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

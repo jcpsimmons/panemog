@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Race | panemog docs</title>
+<meta name="description" content="Give the same prompt to several agents, each in its own Git worktree, run your tests against all of them, and merge the winner.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/race">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Race | panemog docs">
+<meta property="og:description" content="Give the same prompt to several agents, each in its own Git worktree, run your tests against all of them, and merge the winner.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/race">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>race</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race" aria-current="page">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help race</p><h1>Race</h1><p class="lede">Give the same prompt to several agents, each in its own Git worktree, run your tests against all of them, and merge the winner.</p><p>A best-of-N arena. <code>mog race</code> cuts one worktree per contestant off the same commit, opens an agent pane in each, and sends all of them the same prompt. When they finish you judge by running a test command in every worktree, pick a winner, and merge it. Losers get their pane, worktree and branch cleaned up in the same step.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-race"><code>mog race</code></a></th><td>Pit agents in parallel worktrees, judge who ratioed who, and merge the winner</td></tr></tbody></table>
+<h2 id="cmd-race"><a class="hash" href="#cmd-race">#</a><code>mog race</code></h2>
+<p>One command with five actions: start a race with a prompt, then <code>status</code>, <code>judge</code>, <code>pick</code> and <code>clean</code>. There is one active race record per session.</p>
+<pre><code class="lang-sh">mog race &quot;add exponential backoff to webhook retries&quot;
+mog race -a claude,codex,agy -t &quot;pytest -q&quot; &quot;add exponential backoff to webhook retries&quot;
+mog race status
+mog race judge
+mog race pick 1 --clean-losers
+mog race clean</code></pre>
+<h3 id="start-a-race"><a class="hash" href="#start-a-race">#</a>Start a race</h3>
+<p><code>mog race &lt;prompt&gt;</code> needs to run inside a Git repository, or point at one with <code>-C</code>. For each contestant it:</p>
+<ol><li>Creates a branch <code>mog/race-&lt;id&gt;-&lt;n&gt;-&lt;agent&gt;</code> and a worktree at <code>&lt;repo&gt;.worktrees/race-&lt;id&gt;-&lt;n&gt;-&lt;agent&gt;</code>, from <code>--base</code> (default <code>HEAD</code>).</li><li>Opens a new pane in the current session running that agent in the worktree.</li><li>Waits for the pane to settle, types the prompt, and presses Enter, <code>--stagger-ms</code> apart (default 150).</li></ol>
+<p>Contestants come from <code>-a</code>: a comma list like <code>claude,codex,agy</code>, with repeats as <code>claude:2,codex</code>. With no <code>-a</code> it uses the first two distinct agents in your configured grid, or <code>claude,codex</code>. <code>-t</code> stores the test command that <code>judge</code> will run. <code>--dry-run</code> prints the planned branches, worktrees and panes without creating anything.</p>
+<h3 id="judge"><a class="hash" href="#judge">#</a>Judge</h3>
+<p><code>mog race judge</code> runs the test command in every contestant's worktree through a login shell, with a per-contestant timeout (<code>--timeout</code>, default 120 seconds). <code>--test</code> overrides the command stored at start.</p>
+<p>Ranking, in order:</p>
+<ol><li>Passing before failing.</li><li>No timeout before timeout.</li><li>Fewer failures. The count is read from output like <code>3 failed</code>, <code>failures=3</code>, Cargo's <code>test result: FAILED</code>, or Go's <code>--- FAIL:</code> lines.</li><li>Faster run.</li><li>Lower slot number.</li></ol>
+<p>The top contestant is recommended only if it passed. Results are saved on the race record, so <code>mog race status</code> shows them afterward.</p>
+<h3 id="status"><a class="hash" href="#status">#</a>Status</h3>
+<p><code>mog race status</code> prints one row per contestant: agent, pane id, pane status, files changed with insertions and deletions against the base commit, the last judge result, and the branch. <code>--json</code> gives the same data.</p>
+<h3 id="pick"><a class="hash" href="#pick">#</a>Pick</h3>
+<p><code>mog race pick &lt;winner&gt;</code> merges the winner's branch into the repo with <code>git merge --no-ff</code>. The winner is a slot number, a pane id, a branch name, or an agent name when only one contestant used it. It merges into whatever branch the main checkout has open, and it refuses if that checkout has uncommitted changes. Only committed work merges, so it warns when the winner's worktree is still dirty.</p>
+<p><code>--clean-losers</code> also closes each losing pane and removes its worktree and branch, forcing past dirty files. <code>--dry-run</code> shows the merge and the cleanup without doing either.</p>
+<h3 id="clean"><a class="hash" href="#clean">#</a>Clean</h3>
+<p><code>mog race clean</code> closes every contestant pane, removes the worktrees, deletes the branches, and drops the race record. Branches with unmerged commits are kept unless you pass <code>-f</code>. Use it to abandon a race, or after a pick without <code>--clean-losers</code>.</p>
+<p><code>--race-id</code> targets a specific race for <code>status</code>, <code>judge</code>, <code>pick</code> and <code>clean</code>.</p>
+<details class="help" open><summary><code>mog race --help</code></summary><pre><code>usage: mog race [-h] [-p PROMPT] [-a AGENTS] [-C CWD] [--base BASE_REF] [-t TEST_CMD]
+                [--timeout TIMEOUT] [--stagger-ms STAGGER_MS] [--race-id RACE_ID]
+                [--clean-losers] [-f] [--dry-run] [--json] [-s SESSION]
+                [--config CONFIG]
+                [PROMPT|status|judge|pick|clean] [ARG ...]
+
+positional arguments:
+  PROMPT|status|judge|pick|clean
+                        Prompt to race, or subcommand (&#x27;status&#x27;, &#x27;judge&#x27;, &#x27;pick&#x27;,
+                        &#x27;clean&#x27;)
+  ARG                   Winner selector for &#x27;pick&#x27;, or remaining prompt words
+
+options:
+  -h, --help            show this help message and exit
+  -p, --prompt PROMPT   Prompt text to broadcast to race contestants
+  -a, --agents AGENTS   Comma-separated agent spec (e.g. &#x27;claude,codex,agy&#x27; or
+                        &#x27;claude:2,codex&#x27;)
+  -C, --cwd CWD         Repository path / working directory
+  --base, --base-ref BASE_REF
+                        Base Git ref to branch race worktrees from (default: HEAD)
+  -t, --test, --test-cmd TEST_CMD
+                        Verification command to run during &#x27;judge&#x27; (stored on start)
+  --timeout TIMEOUT     Timeout in seconds per contestant during &#x27;judge&#x27; (default:
+                        120)
+  --stagger-ms STAGGER_MS
+                        Delay in ms between prompt sends (default: 150)
+  --race-id RACE_ID     Explicit race ID to inspect, judge, pick, or clean
+  --clean-losers        Close losing panes and remove losing worktrees/branches after
+                        &#x27;pick&#x27;
+  -f, --force           Force remove dirty worktrees and unmerged branches during
+                        &#x27;clean&#x27;
+  --dry-run             Preview planned worktrees, panes, or merge without applying
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/orchestrate">&larr; Send, blast, relay, queue</a><a class="next" href="/docs/diverge">Divergence &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-race"><code>mog race</code></a></li><li class="l3"><a href="#start-a-race">Start a race</a></li><li class="l3"><a href="#judge">Judge</a></li><li class="l3"><a href="#status">Status</a></li><li class="l3"><a href="#pick">Pick</a></li><li class="l3"><a href="#clean">Clean</a></li></ul></nav></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/race.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

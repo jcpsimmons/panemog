@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Send, blast, relay, queue | panemog docs</title>
+<meta name="description" content="Type into panes from the outside. Send one prompt, blast many, relay one agent&#x27;s output to another, queue follow-ups, and review every pane&#x27;s diff.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/orchestrate">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Send, blast, relay, queue | panemog docs">
+<meta property="og:description" content="Type into panes from the outside. Send one prompt, blast many, relay one agent&#x27;s output to another, queue follow-ups, and review every pane&#x27;s diff.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/orchestrate">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>orchestrate</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate" aria-current="page">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help orchestrate</p><h1>Send, blast, relay, queue</h1><p class="lede">Type into panes from the outside. Send one prompt, blast many, relay one agent's output to another, queue follow-ups, and review every pane's diff.</p><p>Six agents in a grid is only useful if you can drive them without clicking into each one. These commands write straight into panes through Zellij, so the agent sees exactly what you would have typed. Every one has <code>--dry-run</code> where it sends, and every send prints the pane ids it reached.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-send"><code>mog send</code></a></th><td>Send text or a command to targeted or filtered Zellij panes</td></tr><tr><th><a href="#cmd-blast"><code>mog blast</code></a></th><td>Broadcast one prompt across panes instead of babysitting tabs</td></tr><tr><th><a href="#cmd-relay"><code>mog relay</code></a></th><td>Relay output (and optional git diff) from one pane to another</td></tr><tr><th><a href="#cmd-queue"><code>mog queue</code></a></th><td>Auto-pilot per-pane prompt queue (fires when pane settles to idle/done)</td></tr><tr><th><a href="#cmd-diff"><code>mog diff</code></a></th><td>Floating worktree diff &amp; ship overlay</td></tr></tbody></table>
+<p>Pane targets work the same way across <code>send</code>, <code>relay</code> and <code>queue</code>: a pane id (<code>3</code> or <code>terminal_3</code>), or a substring of a pane title.</p>
+<h2 id="cmd-send"><a class="hash" href="#cmd-send">#</a><code>mog send</code></h2>
+<p>Types text into matching panes and presses Enter. The target is a pane id, a title substring, a status (<code>working</code>, <code>idle</code>, <code>waiting</code>, <code>fresh</code>), or <code>all</code>. You can also select with <code>--status</code>, <code>--idle</code>, <code>--agent</code>, or <code>--all</code>.</p>
+<p>Sending to <code>all</code> or <code>--all</code> needs <code>--yes</code>, unless you pass <code>--dry-run</code>. <code>--exclude-self</code> skips the pane you are typing from. <code>--no-enter</code> writes the text and leaves the cursor there.</p>
+<pre><code class="lang-sh">mog send 1 &quot;add a test for expired tokens&quot;
+mog send --agent claude --idle &quot;run the linter&quot;
+mog send --status waiting &quot;2&quot;          # answer every blocked pane
+mog send all --yes --exclude-self &quot;commit what you have&quot;
+mog send --dry-run --agent claude &quot;preview which panes match&quot;</code></pre>
+<details class="help" open><summary><code>mog send --help</code></summary><pre><code>usage: mog send [-h] [-m MESSAGE] [--status {working,idle,waiting,fresh}] [--idle]
+                [--agent AGENT] [--all] [-y] [--no-enter] [--exclude-self] [--dry-run]
+                [--json] [-s SESSION] [--config CONFIG]
+                [target] [text ...]
+
+positional arguments:
+  target                Target pane ID (3 or terminal_3), title substring, status, or
+                        &#x27;all&#x27;
+  text                  Text or command to send (alternative to -m/--message)
+
+options:
+  -h, --help            show this help message and exit
+  -m, --message, --text MESSAGE
+                        Text or command to send
+  --status {working,idle,waiting,fresh}
+                        Filter target panes by agent status
+  --idle                Target idle panes (shorthand for --status idle)
+  --agent AGENT         Filter target panes by agent name (e.g. agy, claude, codex)
+  --all                 Target all panes (requires --yes unless --dry-run)
+  -y, --yes             Confirm sending when targeting all panes
+  --no-enter            Write text without pressing Enter
+  --exclude-self        Skip the current pane ($ZELLIJ_PANE_ID)
+  --dry-run             Preview matched panes without sending
+  --json                Output results as JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-blast"><a class="hash" href="#cmd-blast">#</a><code>mog blast</code></h2>
+<p>Broadcasts one prompt to many panes. Bound to <strong>Alt+Shift+M</strong>, which opens <code>mog blast</code> in a floating pane.</p>
+<p>With no filter flag in a terminal, it lists the eligible panes and asks which ones: numbers and ranges like <code>1,3-5</code>, <code>a</code> for all, <code>q</code> to cancel. Then it asks for the prompt. With a filter flag (<code>--all</code>, <code>--idle</code>, <code>--fresh</code>, <code>--agent</code>, or <code>--panes</code>) it skips the picker. If you omit <code>-p</code>, the prompt comes from the terminal, or from stdin when piped.</p>
+<p>Panes are hit in pane order with a pause between each (<code>--stagger-ms</code>, default 100). Floating panes are skipped unless you name them in <code>--panes</code>. Each send is logged to <code>mog history</code> as a <code>blast</code> event.</p>
+<pre><code class="lang-sh">mog blast                                   # pick panes, then type the prompt
+mog blast --idle -p &quot;pull master and rebase&quot;
+mog blast --agent codex --exclude 3 -p &quot;summarize your diff&quot;
+echo &quot;run the tests&quot; | mog blast --all</code></pre>
+<details class="help" open><summary><code>mog blast --help</code></summary><pre><code>usage: mog blast [-h] [-p PROMPT] [--all] [--idle] [--fresh] [--agent AGENT]
+                 [--panes PANES] [--exclude EXCLUDE] [--no-enter]
+                 [--stagger-ms STAGGER_MS] [--dry-run] [--json] [-s SESSION]
+                 [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -p, --prompt PROMPT   Prompt text to broadcast
+  --all                 Target all open agent panes
+  --idle                Target only idle/done panes
+  --fresh               Target only fresh panes
+  --agent AGENT         Filter by agent name (e.g. claude, codex, agy)
+  --panes PANES         Comma-separated target pane IDs or titles
+  --exclude EXCLUDE     Comma-separated pane IDs to exclude
+  --no-enter            Write without pressing Enter
+  --stagger-ms STAGGER_MS
+                        Delay in milliseconds between pane sends (default: 100)
+  --dry-run             Preview targets without sending
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-relay"><a class="hash" href="#cmd-relay">#</a><code>mog relay</code></h2>
+<p>Hands one agent's work to another. It reads the tail of the source pane's scrollback (60 lines by default), wraps it in a short handoff block with the source's agent, title and working directory, and types that into the destination.</p>
+<ul><li><code>-n</code> sets the number of scrollback lines.</li><li><code>--diff</code> adds <code>git diff HEAD</code> from the source pane's directory.</li><li><code>-p</code> puts an instruction above the handoff block.</li><li><code>--max-chars</code> caps the payload at 4000 characters. When a payload is too long it keeps the end of the scrollback and the start of the diff.</li><li><code>--from-focused</code> uses the pane you are in as the source, so <code>mog relay --from-focused 4</code> needs only the destination.</li><li>Relaying a pane to itself is refused unless you pass <code>--force</code>.</li></ul>
+<p><code>--dry-run</code> prints the payload without sending it.</p>
+<pre><code class="lang-sh">mog relay 2 1                                  # pane 2&#x27;s tail into pane 1
+mog relay --diff -p &quot;Review this change:&quot; 2 1
+mog relay --from-focused --dry-run idle</code></pre>
+<aside class="note"><p><code>relay</code> types multi-line payloads with <code>zellij write-chars</code>. Whether each line lands as its own prompt depends on how the receiving agent handles pasted newlines.</p></aside>
+<details class="help" open><summary><code>mog relay --help</code></summary><pre><code>usage: mog relay [-h] [--from-focused] [-n LINES] [--diff] [-p PROMPT]
+                 [--max-chars MAX_CHARS] [--no-enter] [--force] [--dry-run] [--json]
+                 [-s SESSION] [--config CONFIG]
+                 [source] [target]
+
+positional arguments:
+  source                Source pane ID or title substring (omit when using --from-
+                        focused)
+  target                Destination pane ID, title substring, status, or &#x27;all&#x27;
+
+options:
+  -h, --help            show this help message and exit
+  --from-focused        Relay from the currently focused pane (single-arg: --from-
+                        focused &lt;to&gt;)
+  -n, --lines LINES     Number of trailing scrollback lines to relay (default: 60)
+  --diff                Include &#x27;git diff HEAD&#x27; from the source pane&#x27;s CWD
+  -p, --prompt PROMPT   Optional instruction prefix prepended to the relayed payload
+  --max-chars MAX_CHARS
+                        Maximum payload character limit (default: 4000)
+  --no-enter            Write payload without pressing Enter
+  --force               Allow relaying a pane to itself
+  --dry-run             Preview payload and destination panes without sending
+  --json                Output results as JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-queue"><a class="hash" href="#cmd-queue">#</a><code>mog queue</code></h2>
+<p>A per-pane queue of follow-up prompts. <code>mog queue add 1 &quot;open a draft PR&quot;</code> stores the prompt. When pane 1 is <code>done</code>, <code>idle</code> or <code>fresh</code>, and has stayed that way for the settle time, the watcher types the next prompt into it and flips the pane to working. Prompts fire one at a time, in order, each after the previous one finishes.</p>
+<p>Subcommands:</p>
+<ul><li><code>add &lt;pane&gt; &lt;prompt...&gt;</code> appends to the pane's queue.</li><li><code>list [pane]</code> shows queues, with <code>[active]</code> or <code>[paused]</code> per pane.</li><li><code>clear [pane]</code> drops queued prompts for one pane or the whole session.</li><li><code>pause &lt;pane&gt;</code> and <code>resume &lt;pane&gt;</code> hold and release auto-dispatch.</li><li><code>next &lt;pane&gt;</code> sends the head prompt now, regardless of pane status.</li></ul>
+<p>The settle time is <code>[queue] settle_seconds</code> in <code>config.toml</code> and defaults to 2.5. The watcher runs with the grid, so queues drain without a separate process. Every dispatch is recorded in <code>mog history</code> as <code>queue_dispatch</code>.</p>
+<pre><code class="lang-sh">mog queue add 1 &quot;run the full suite&quot;
+mog queue add 1 &quot;open a draft PR&quot;
+mog queue list
+mog queue pause 1
+mog queue next 1</code></pre>
+<details class="help" open><summary><code>mog queue --help</code></summary><pre><code>usage: mog queue [-h] {add,list,clear,pause,resume,next} ...
+
+positional arguments:
+  {add,list,clear,pause,resume,next}
+    add                 Queue a follow-up prompt onto a pane
+    list                List queued prompts
+    clear               Clear queued prompts
+    pause               Pause auto-dispatch for a pane queue
+    resume              Resume auto-dispatch for a pane queue
+    next                Dispatch next queued prompt immediately
+
+options:
+  -h, --help            show this help message and exit</code></pre></details>
+<h2 id="cmd-diff"><a class="hash" href="#cmd-diff">#</a><code>mog diff</code></h2>
+<p>A floating overlay of every pane's repository: branch, changed files, status codes, and line counts. Bound to <strong>Alt+Shift+D</strong>. One card per pane, with <code>clean</code> for panes whose repo has no changes.</p>
+<p>List keys: <code>j</code>/<code>k</code> or <code>1</code> to <code>9</code> to move, <code>d</code> or Enter to open the patch, <code>a</code> to toggle dirty-only, <code>c</code> to send a ship prompt to that pane ("Review changes, run tests, commit cleanly, and push if appropriate."), <code>f</code> to focus the pane, <code>w</code> to remove a merged worktree, <code>r</code> to refresh, <code>q</code> to quit. In the patch view, <code>j</code>/<code>k</code> scroll, Space and <code>b</code> page, <code>g</code> and <code>G</code> jump, and Esc goes back. Patches cut off at 400 lines.</p>
+<p>Outside a terminal, or with <code>--plain</code> or <code>--once</code>, it prints one snapshot instead. <code>--json</code> prints the same data as JSON. <code>-p</code> filters by pane id, title or branch.</p>
+<pre><code class="lang-sh">mog diff                      # overlay (Alt+Shift+D)
+mog diff --dirty-only --plain
+mog diff -p fix/webhook --once</code></pre>
+<details class="help" open><summary><code>mog diff --help</code></summary><pre><code>usage: mog diff [-h] [--dirty-only] [--plain] [--once] [--interval INTERVAL] [-p PANE]
+                [--json] [-s SESSION] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --dirty-only          Show only dirty repos
+  --plain               Print plain snapshot without TUI
+  --once                Print one snapshot and exit
+  --interval INTERVAL   Refresh interval seconds
+  -p, --pane PANE       Filter by pane ID, title, or branch
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/grid">&larr; Grid control</a><a class="next" href="/docs/race">Race &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-send"><code>mog send</code></a></li><li class="l2"><a href="#cmd-blast"><code>mog blast</code></a></li><li class="l2"><a href="#cmd-relay"><code>mog relay</code></a></li><li class="l2"><a href="#cmd-queue"><code>mog queue</code></a></li><li class="l2"><a href="#cmd-diff"><code>mog diff</code></a></li></ul></nav></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/orchestrate.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

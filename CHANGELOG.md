@@ -26,12 +26,14 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - agy `/fork` no longer opens a duplicate pane when the fork fails. agy reads any text after `/fork` as a target project ID, so `/fork <prompt>` fails and the pane stays on the original conversation. panemog now checks agy's own log for the fork result before opening a pane.
 
 ### Added
+- **Docs site:** [panemog.pdl.wtf/docs](https://panemog.pdl.wtf/docs/) has one page per feature, generated from `docs/pages/*.md` and the live argparse tree, plus a full CLI reference. `scripts/build_docs.py --check` runs in CI and pytest, so a command without docs or a stale page fails the build.
 - Forking opens a second pane so both conversations stay visible: Claude `/fork` (the new pane attaches to the background copy), Claude `/branch` and agy `/fork` (the new pane resumes the original). The grid rebalances, focus stays where you typed, and eye tracking picks up the new layout. Turn off with `forks.auto_pane = false`.
 - Voice follows gaze: saying "send it" now works. panemog watches the default mic's loudness (never the audio itself) and, on a pause, commits the dictation so the words land, sends if they end in "send it", otherwise keeps dictating.
 - Eye gaze starts tracking instantly on CPU; the GPU (same accuracy, ~4x faster frames) loads in the background with an amber progress bar in the eye top bar.
 - **Voice follows gaze (`mog eye voice on|off|toggle`, `Cmd+Shift+M`):** In eye focus mode, the idle Claude Code or Antigravity pane you look at gets its own dictation turned on (Antigravity via `F5`, Claude Code via an emulated hold-to-talk `Space`, panemog switches Claude voice on in its settings automatically); looking away turns it off with the words left unsent. Close your eyes for ~0.6 s or end with "send it" to submit, with an audible arm and sent cue. Codex and Pi have no terminal dictation and are skipped.
 
 ### Fixed
+- **`mog --agents ... launch` keeps your flags:** Top-level launch flags (`--agents`, `--slot-cwd`, `--cols`, `-C`, `-s`, `--fresh`, `--tint`, `--config`, `--dry-run`) were reset by the `launch` subcommand's own defaults when you also typed `launch`, so the grid ignored them. They now carry through.
 - Finishing calibration no longer switches eye gaze off. It now saves only the calibration fields.
 
 ### Removed

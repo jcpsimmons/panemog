@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CLI reference | panemog docs</title>
+<meta name="description" content="Every mog command and flag, generated from the argparse tree.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/cli">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="CLI reference | panemog docs">
+<meta property="og:description" content="Every mog command and flag, generated from the argparse tree.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/cli">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>cli</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli" aria-current="page">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help mog</p><h1>CLI reference</h1><p class="lede">Generated from the live argparse tree on every build, so it always matches the installed <code>mog</code>.</p><p class="jump"><a href="#cmd-add">add</a> <a href="#cmd-alert">alert</a> <a href="#cmd-balance">balance</a> <a href="#cmd-blast">blast</a> <a href="#cmd-cart">cart</a> <a href="#cmd-clear-at">clear-at</a> <a href="#cmd-clone">clone</a> <a href="#cmd-clone-at">clone-at</a> <a href="#cmd-close">close</a> <a href="#cmd-completion">completion</a> <a href="#cmd-context">context</a> <a href="#cmd-context-inject">context-inject</a> <a href="#cmd-diff">diff</a> <a href="#cmd-digest">digest</a> <a href="#cmd-diverge">diverge</a> <a href="#cmd-doctor">doctor</a> <a href="#cmd-eye">eye</a> <a href="#cmd-focus">focus</a> <a href="#cmd-fun">fun</a> <a href="#cmd-harnesses">harnesses</a> <a href="#cmd-help">help</a> <a href="#cmd-history">history</a> <a href="#cmd-inbox">inbox</a> <a href="#cmd-init">init</a> <a href="#cmd-install">install</a> <a href="#cmd-konami">konami</a> <a href="#cmd-launch">launch</a> <a href="#cmd-mouse">mouse</a> <a href="#cmd-next">next</a> <a href="#cmd-onboard">onboard</a> <a href="#cmd-peek">peek</a> <a href="#cmd-pet">pet</a> <a href="#cmd-preset">preset</a> <a href="#cmd-queue">queue</a> <a href="#cmd-race">race</a> <a href="#cmd-redact">redact</a> <a href="#cmd-refresh">refresh</a> <a href="#cmd-relay">relay</a> <a href="#cmd-rename">rename</a> <a href="#cmd-restore">restore</a> <a href="#cmd-save">save</a> <a href="#cmd-scores">scores</a> <a href="#cmd-send">send</a> <a href="#cmd-serve">serve</a> <a href="#cmd-setup-terminal">setup-terminal</a> <a href="#cmd-setup-wezterm">setup-wezterm</a> <a href="#cmd-setup-zellij">setup-zellij</a> <a href="#cmd-sound">sound</a> <a href="#cmd-splash">splash</a> <a href="#cmd-status">status</a> <a href="#cmd-swap">swap</a> <a href="#cmd-template">template</a> <a href="#cmd-top">top</a> <a href="#cmd-uninstall">uninstall</a> <a href="#cmd-unpin">unpin</a> <a href="#cmd-vibe">vibe</a> <a href="#cmd-wt">wt</a> <a href="#cmd-zoom">zoom</a> <a href="#cmd-zoom-at">zoom-at</a></p><h2 id="cmd-mog"><a class="hash" href="#cmd-mog">#</a><code>mog</code></h2><pre><code>usage: mog [-h] [-V] [-s SESSION] [--agents AGENTS] [--cols COLS] [-C CWD]
+           [--slot-cwd SLOT_CWD] [-N] [--fresh] [--dry-run] [--tint] [--no-tint]
+           [--config CONFIG] [--preset PRESET] [--template TEMPLATE] [--no-splash]
+           [--stream] [--no-agent-context]
+           &lt;command&gt; ...
+
+Gigachad 6-up Zellij grid for AI coding agents. Live task titles, flashing attention
+cues, zero glowie bloat.
+
+positional arguments:
+  &lt;command&gt;
+    launch              Launch or attach to the Zellij grid
+    init                Write default ~/.config/panemog/config.toml
+    install             Install agent hooks for agy, claude, and codex
+    uninstall           Remove panemog hooks
+    status              Show active grid panes and task titles
+    top                 Live interactive TUI command deck so you keep frame across all
+                        panes
+    inbox               Floating triage inbox for cooked, waiting, and ready panes
+    balance             Fix chopped pane geometry and snap open panes into clean rows
+    add                 Spawn a new agent pane in the active tab and auto-balance the
+                        grid
+    wt (worktree)       Spawn an agent pane in a Git worktree, list worktrees, or
+                        clean idle ones
+    clone               Clone a pane&#x27;s working directory into a new agent pane
+    swap                Hot-swap a mid agent in place while keeping its cwd
+    close               Close fresh or targeted panes cleanly and rebalance the grid
+    refresh             Re-apply titles and color settings (resets tint when pane_tint
+                        is off)
+    next                Snap straight to the next pane holding up the show
+    focus               Fuzzy-jump to any pane (interactive popup when no query given)
+    zoom                Fuzzy-jump to any pane and toggle fullscreen zoom
+    rename (pin)        Lock a manual title on a pane so auto-summarizer won&#x27;t
+                        overwrite it
+    unpin               Unlock a pane&#x27;s manual title so auto-summarizer resumes
+    doctor              Check whether Zellij, hooks, watcher, and config are holding
+                        frame or cooked
+    history             Show timestamped session activity log and sprint replay
+                        summary
+    send                Send text or a command to targeted or filtered Zellij panes
+    peek                Peek at the trimmed scrollback tail of a pane without
+                        switching focus
+    digest              Show a compact multi-pane tail digest for waiting, ready, and
+                        idle panes
+    completion          Print shell completion script (zsh)
+    splash              Preview the fullscreen animated ponysay intro splash for max
+                        aura
+    setup-zellij        Configure ~/.config/zellij/config.kdl with panemog UX defaults
+                        and keybinds
+    clear-at            Send /clear (or custom command) to the agent pane at cell or
+                        cursor position
+    zoom-at             Focus the Zellij pane at a cell or cursor position and toggle
+                        fullscreen zoom
+    clone-at            Clone the agent pane at a cell or cursor position into a new
+                        pane
+    setup-wezterm       Install right-click /clear mouse binding into ~/.wezterm.lua
+    mouse               Manage hover-to-focus and Wispr Flow dictation auto-enter
+                        daemon
+    preset              Save, inspect, delete, or run workspace presets
+    alert               Inspect or test focus-aware sound and spoken alerts
+    sound               Toggle or test maximalist Atari 2600 SFX mode (on/off)
+    blast               Broadcast one prompt across panes instead of babysitting tabs
+    diff                Floating worktree diff &amp; ship overlay
+    relay               Relay output (and optional git diff) from one pane to another
+    context             Show per-pane context-window fill percentage, tokens, and idle
+                        heat aging
+    template            Save, load, list, inspect, or delete multi-repo workspace
+                        blueprints
+    queue               Auto-pilot per-pane prompt queue (fires when pane settles to
+                        idle/done)
+    redact              Toggle livestream privacy mode (masks
+                        repo/branch/tokens/secrets against glowies)
+    save                Capture a recovery checkpoint snapshot of the live grid
+    restore             Rehydrate the grid from the latest (or named) snapshot
+                        checkpoint
+    harnesses           List supported AI coding harnesses, install paths, and watcher
+                        modes
+    race                Pit agents in parallel worktrees, judge who ratioed who, and
+                        merge the winner
+    diverge             Experimental 128-branch A/B Teletext 3D tree where paths fight
+                        until one mogs
+    setup-terminal      Configure terminal emulator (WezTerm, Ghostty, Kitty, iTerm2)
+                        for panemog
+    onboard             Guided redpill setup wizard and agent-assisted self-healing
+    serve               Start localhost/Tailscale companion web cockpit server
+    context-inject      Inspect or toggle automatic zero-bloat panemog agent context
+                        injection
+    help                Show CLI help or compact LLM cheat sheet (`mog help --agent`)
+    scores              ==SUPPRESS==
+    pet                 ==SUPPRESS==
+    eye                 [experimental] Eye gaze: look at a pane to focus it, voice
+                        follows gaze
+    vibe                ==SUPPRESS==
+    konami              ==SUPPRESS==
+    cart                ==SUPPRESS==
+    fun                 Aura-farming extras: pet, vibe, scores, konami, cart (run `mog
+                        fun` to list)
+    hook                ==SUPPRESS==
+    _pane               ==SUPPRESS==
+    _fork-pane          ==SUPPRESS==
+    _pane-start         ==SUPPRESS==
+    _pane-exit          ==SUPPRESS==
+    _worker             ==SUPPRESS==
+    _flash              ==SUPPRESS==
+    _watch              ==SUPPRESS==
+    _mouse              ==SUPPRESS==
+    _pet                ==SUPPRESS==
+    _eye                ==SUPPRESS==
+    _vibe               ==SUPPRESS==
+
+options:
+  -h, --help            show this help message and exit
+  -V, --version         show program&#x27;s version number and exit
+  -s, --session SESSION
+                        Zellij session name (default from config)
+  --agents AGENTS       Agent grid spec, e.g. agy:3,claude:3
+  --cols COLS           Number of columns per row
+  -C, --cwd CWD         Working directory for all panes
+  --slot-cwd SLOT_CWD   Per-slot working directory (repeatable, in slot order)
+  -N, --new             Launch a new independent session (e.g. panemog-2) instead of
+                        attaching
+  --fresh               Replace any existing session
+  --dry-run             Print generated KDL layout and exit
+  --tint                Enable subtle pane background tinting
+  --no-tint             Keep native terminal color scheme (default)
+  --config CONFIG       Path to config.toml
+  --preset PRESET       Launch a saved workspace preset by name
+  --template TEMPLATE   Launch a saved multi-repo template blueprint
+  --no-splash           Skip the fullscreen intro splash
+  --stream, --redact    Launch in livestream privacy mode (redacts pane titles, live
+                        terminal PII/secrets, and disables --remote-control)
+  --no-agent-context    Disable automatic panemog context pointer for launched agents</code></pre><h2 id="cmd-add"><a class="hash" href="#cmd-add">#</a><code>mog add</code> <a class="own" href="/docs/grid#cmd-add">guide &rarr;</a></h2><pre><code>usage: mog add [-h] [-s SESSION] [-C CWD] [-d {right,down}] [-f] [--no-balance]
+               [--dry-run] [-w BRANCH] [--base BASE_REF] [--config CONFIG]
+               [agent]
+
+positional arguments:
+  agent                 Agent name to launch (default: first agent in config
+                        grid.rows)
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  -C, --cwd CWD         Working directory for the new pane
+  -d, --direction {right,down}
+                        Split direction for the new pane
+  -f, --floating        Open as a floating pane (skips grid balance)
+  --no-balance          Do not auto-balance the grid after spawning
+  --dry-run             Print the zellij action new-pane command without running
+  -w, --worktree BRANCH
+                        Create or reuse a Git worktree for BRANCH and launch the pane
+                        there
+  --base BASE_REF       Base Git ref when creating a new branch with --worktree
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-alert"><a class="hash" href="#cmd-alert">#</a><code>mog alert</code> <a class="own" href="/docs/alerts#cmd-alert">guide &rarr;</a></h2><pre><code>usage: mog alert [-h] {status,test} ...
+
+positional arguments:
+  {status,test}
+    status       Show [alerts] configuration, DND state, and resolved sound paths
+    test         Test sound and/or spoken alerts immediately
+
+options:
+  -h, --help     show this help message and exit</code></pre><h2 id="cmd-balance"><a class="hash" href="#cmd-balance">#</a><code>mog balance</code> <a class="own" href="/docs/grid#cmd-balance">guide &rarr;</a></h2><pre><code>usage: mog balance [-h] [-s SESSION] [--rows ROWS] [--cols COLS] [--dry-run]
+                   [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --rows ROWS           Force number of balanced rows
+  --cols COLS           Max columns per row
+  --dry-run             Print generated KDL layout without applying
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-blast"><a class="hash" href="#cmd-blast">#</a><code>mog blast</code> <a class="own" href="/docs/orchestrate#cmd-blast">guide &rarr;</a></h2><pre><code>usage: mog blast [-h] [-p PROMPT] [--all] [--idle] [--fresh] [--agent AGENT]
+                 [--panes PANES] [--exclude EXCLUDE] [--no-enter]
+                 [--stagger-ms STAGGER_MS] [--dry-run] [--json] [-s SESSION]
+                 [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -p, --prompt PROMPT   Prompt text to broadcast
+  --all                 Target all open agent panes
+  --idle                Target only idle/done panes
+  --fresh               Target only fresh panes
+  --agent AGENT         Filter by agent name (e.g. claude, codex, agy)
+  --panes PANES         Comma-separated target pane IDs or titles
+  --exclude EXCLUDE     Comma-separated pane IDs to exclude
+  --no-enter            Write without pressing Enter
+  --stagger-ms STAGGER_MS
+                        Delay in milliseconds between pane sends (default: 100)
+  --dry-run             Preview targets without sending
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-cart"><a class="hash" href="#cmd-cart">#</a><code>mog cart</code> <a class="own" href="/docs/fun#cmd-cart">guide &rarr;</a></h2><pre><code>usage: mog cart [-h] [-s SESSION] [-o OUTPUT] [--ansi] [--open] [--initials INITIALS]
+                [--redact | --no-redact] [--no-color] [--json] [--config CONFIG]
+
+Export a shareable Atari cartridge PNG / ANSI flex card for your terminal SMV
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  -o, --output OUTPUT   Output PNG path (default: ~/.cache/panemog/cards/panemog-
+                        cart-&lt;ts&gt;.png; &#x27;-&#x27; for stdout)
+  --ansi                Print colorful terminal half-block cartridge card (+ inline
+                        image when supported)
+  --open                Open generated PNG using macOS open (or xdg-open on Linux)
+  --initials INITIALS   Override 1-3 character arcade player initials
+  --redact              Mask pane titles and private paths for livestreaming
+  --no-redact           Force unredacted pane titles on this card
+  --no-color            Disable ANSI color escapes in --ansi output
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-clear-at"><a class="hash" href="#cmd-clear-at">#</a><code>mog clear-at</code> <a class="own" href="/docs/mouse#cmd-clear-at">guide &rarr;</a></h2><pre><code>usage: mog clear-at [-h] [--col COL] [--row ROW] [--from-cursor] [--cols COLS]
+                    [--rows ROWS] [--pane-px PANE_PX] [--win-px WIN_PX] [--dpi DPI]
+                    [--tab-bar TAB_BAR] [--tab-bar-bottom TAB_BAR_BOTTOM]
+                    [--title TITLE] [--pid PID] [-s SESSION] [--dry-run] [--json]
+                    [--config CONFIG] [--command COMMAND] [--any] [--no-clear-line]
+
+options:
+  -h, --help            show this help message and exit
+  --col COL             0-based terminal column
+  --row ROW             0-based terminal row
+  --from-cursor         Resolve target cell from current macOS mouse cursor and
+                        WezTerm window
+  --cols COLS           Terminal viewport columns
+  --rows ROWS           Terminal viewport rows
+  --pane-px PANE_PX     Pane pixel dimensions WxH
+  --win-px WIN_PX       Window pixel dimensions WxH
+  --dpi DPI             Display DPI (e.g. 144)
+  --tab-bar TAB_BAR     Whether WezTerm tab bar is visible (0|1)
+  --tab-bar-bottom TAB_BAR_BOTTOM
+                        Whether WezTerm tab bar is at bottom (0|1)
+  --title TITLE         Pane title string (used to infer session)
+  --pid PID             Optional window/pane process ID
+  -s, --session SESSION
+                        Zellij session name
+  --dry-run             Resolve target pane without applying action
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --command COMMAND     Command to send (default: /clear)
+  --any                 Allow targeting non-agent panes (shells, popups)
+  --no-clear-line       Skip sending Ctrl+U before writing the command</code></pre><h2 id="cmd-clone"><a class="hash" href="#cmd-clone">#</a><code>mog clone</code> <a class="own" href="/docs/grid#cmd-clone">guide &rarr;</a></h2><pre><code>usage: mog clone [-h] [-p PANE] [-s SESSION] [-f] [--no-balance] [--dry-run]
+                 [--config CONFIG]
+                 [agent]
+
+positional arguments:
+  agent                 Agent name to launch (default: same agent as source pane)
+
+options:
+  -h, --help            show this help message and exit
+  -p, --pane PANE       Source Zellij pane ID (e.g. 3 or terminal_3; default: focused
+                        pane)
+  -s, --session SESSION
+                        Zellij session name
+  -f, --floating        Open as a floating pane (skips grid balance)
+  --no-balance          Do not auto-balance the grid after cloning
+  --dry-run             Print the zellij action new-pane command without running
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-clone-at"><a class="hash" href="#cmd-clone-at">#</a><code>mog clone-at</code> <a class="own" href="/docs/mouse#cmd-clone-at">guide &rarr;</a></h2><pre><code>usage: mog clone-at [-h] [--col COL] [--row ROW] [--from-cursor] [--cols COLS]
+                    [--rows ROWS] [--pane-px PANE_PX] [--win-px WIN_PX] [--dpi DPI]
+                    [--tab-bar TAB_BAR] [--tab-bar-bottom TAB_BAR_BOTTOM]
+                    [--title TITLE] [--pid PID] [-s SESSION] [--dry-run] [--json]
+                    [--config CONFIG] [--agent AGENT] [-f] [--no-balance]
+
+options:
+  -h, --help            show this help message and exit
+  --col COL             0-based terminal column
+  --row ROW             0-based terminal row
+  --from-cursor         Resolve target cell from current macOS mouse cursor and
+                        WezTerm window
+  --cols COLS           Terminal viewport columns
+  --rows ROWS           Terminal viewport rows
+  --pane-px PANE_PX     Pane pixel dimensions WxH
+  --win-px WIN_PX       Window pixel dimensions WxH
+  --dpi DPI             Display DPI (e.g. 144)
+  --tab-bar TAB_BAR     Whether WezTerm tab bar is visible (0|1)
+  --tab-bar-bottom TAB_BAR_BOTTOM
+                        Whether WezTerm tab bar is at bottom (0|1)
+  --title TITLE         Pane title string (used to infer session)
+  --pid PID             Optional window/pane process ID
+  -s, --session SESSION
+                        Zellij session name
+  --dry-run             Resolve target pane without applying action
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --agent AGENT         Override agent to launch in cloned pane
+  -f, --floating        Open cloned pane floating
+  --no-balance          Skip auto-balance</code></pre><h2 id="cmd-close"><a class="hash" href="#cmd-close">#</a><code>mog close</code> <a class="own" href="/docs/grid#cmd-close">guide &rarr;</a></h2><pre><code>usage: mog close [-h] [--fresh] [--current] [--force] [-y] [--no-balance] [--dry-run]
+                 [--json] [-s SESSION] [--config CONFIG]
+                 [target]
+
+positional arguments:
+  target                Target pane ID (3 or terminal_3) or title substring
+
+options:
+  -h, --help            show this help message and exit
+  --fresh               Sweep all fresh (○ new session) panes
+  --current             Close the currently focused non-plugin pane
+  --force               Allow closing active working or waiting panes
+  -y, --yes             Confirm closing multiple non-fresh panes
+  --no-balance          Do not auto-balance remaining tiled panes after closing
+  --dry-run             Preview matched panes without closing
+  --json                Output results as JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-completion"><a class="hash" href="#cmd-completion">#</a><code>mog completion</code> <a class="own" href="/docs/install#cmd-completion">guide &rarr;</a></h2><pre><code>usage: mog completion [-h] {zsh}
+
+positional arguments:
+  {zsh}       Target shell
+
+options:
+  -h, --help  show this help message and exit</code></pre><h2 id="cmd-context"><a class="hash" href="#cmd-context">#</a><code>mog context</code> <a class="own" href="/docs/triage#cmd-context">guide &rarr;</a></h2><pre><code>usage: mog context [-h] [-p PANE] [--agent AGENT] [--json] [-s SESSION]
+                   [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -p, --pane PANE       Filter by pane ID or title
+  --agent AGENT         Filter by agent name
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-context-inject"><a class="hash" href="#cmd-context-inject">#</a><code>mog context-inject</code> <a class="own" href="/docs/install#cmd-context-inject">guide &rarr;</a></h2><pre><code>usage: mog context-inject [-h] [--skill] [--uninstall-skill] [--force] [--json]
+                          [--config CONFIG]
+                          [{status,on,off}]
+
+positional arguments:
+  {status,on,off}    Action (default: status)
+
+options:
+  -h, --help         show this help message and exit
+  --skill            Install managed ~/.agents/skills/panemog/SKILL.md
+  --uninstall-skill  Remove managed panemog SKILL.md
+  --force            Overwrite unmanaged skill file when installing
+  --json             Output JSON
+  --config CONFIG    Path to config.toml</code></pre><h2 id="cmd-diff"><a class="hash" href="#cmd-diff">#</a><code>mog diff</code> <a class="own" href="/docs/orchestrate#cmd-diff">guide &rarr;</a></h2><pre><code>usage: mog diff [-h] [--dirty-only] [--plain] [--once] [--interval INTERVAL] [-p PANE]
+                [--json] [-s SESSION] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --dirty-only          Show only dirty repos
+  --plain               Print plain snapshot without TUI
+  --once                Print one snapshot and exit
+  --interval INTERVAL   Refresh interval seconds
+  -p, --pane PANE       Filter by pane ID, title, or branch
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-digest"><a class="hash" href="#cmd-digest">#</a><code>mog digest</code> <a class="own" href="/docs/triage#cmd-digest">guide &rarr;</a></h2><pre><code>usage: mog digest [-h] [--all] [-n LINES] [--summarize] [--json] [-s SESSION]
+                  [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --all                 Include all non-plugin panes (working, fresh, and untracked)
+  -n, --lines LINES     Number of trailing lines per pane (default: 4)
+  --summarize           Include a concise 1-line summary alongside each pane tail
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-diverge"><a class="hash" href="#cmd-diverge">#</a><code>mog diverge</code> <a class="own" href="/docs/diverge#cmd-diverge">guide &rarr;</a></h2><pre><code>usage: mog diverge [-h] &lt;action&gt; ...
+
+positional arguments:
+  &lt;action&gt;
+    start     Launch a new isolated Divergence session
+    zoom      Open interactive 3-level Semantic Zoom TUI (L1 Cards / L2 Tree / L3 3D)
+    3d        Launch 3D ASCII/Braille Decision Tree view (try --demo!)
+    zoom-out  Switch active tab to the zoomed-out 3D/Tree/Card view
+    split     Accept pending A/B split or request one from focused branch
+    prune     Prune focused/specified branch pane
+    crown     Crown focused branch winner &amp; render traversal graph
+    pause     Toggle auto-fork lock on focused branch
+    stop      Emergency killswitch: end Divergence run, kill session, and stop all
+              branch agents
+    steer     Edit or define Path A/B prompts before forking a branch
+    merge     Synthesize two branch nodes into a new merged branch pane
+    graph     Render ANSI + Murphy Terminal SVG/PNG traversal tree
+    status    Inspect current Divergence run state
+    list      List persisted Divergence runs
+    clean     Clean Divergence worktrees or archived runs
+    audit     Classify main train vs tangents &amp; topic clusters via lite model
+    _root     ==SUPPRESS==
+    _branch   ==SUPPRESS==
+    _on-stop  ==SUPPRESS==
+    _audit    ==SUPPRESS==
+
+options:
+  -h, --help  show this help message and exit</code></pre><h2 id="cmd-doctor"><a class="hash" href="#cmd-doctor">#</a><code>mog doctor</code> <a class="own" href="/docs/install#cmd-doctor">guide &rarr;</a></h2><pre><code>usage: mog doctor [-h] [-s SESSION] [--fix] [--json] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --fix                 Start missing agy watcher and prune orphaned pane states
+  --json                Output JSON report
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-eye"><a class="hash" href="#cmd-eye">#</a><code>mog eye</code> <a class="own" href="/docs/eye#cmd-eye">guide &rarr;</a></h2><pre><code>usage: mog eye [-h] [-s SESSION] [--json] [--config CONFIG] [--camera CAMERA]
+               [--fps FPS] [--format FORMAT] [--out OUT] [--no-rec] [--flip-x]
+               [--flip-y] [--width WIDTH] [--height HEIGHT] [--no-calibrate] [--tui]
+               [--static] [--no-tui] [--if-active] [--model MODEL] [-y]
+               [target ...]
+
+Eye gaze pane focus (UniGaze, runs locally). Subcommands: status, focus, eyes, follow,
+off, toggle, calibrate, voice, setup, engine, cameras, tracks, export, topbar.
+
+positional arguments:
+  target                Eye subcommand and its argument (default: status). One of:
+                        status, on, eyes, start, follow, focus, reticle, off, stop,
+                        toggle, cameras, tracks, export, setup, install, engine,
+                        model, calibrate, topbar, voice
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --camera CAMERA       [experimental] Camera name or ID for eye capture
+  --fps FPS             [experimental] FPS for eye capture/export
+  --format, --fmt FORMAT
+                        Export format for eye export (json, csv, svg, blender, ae,
+                        all)
+  --out OUT             Output directory for eye export
+  --no-rec              Disable session eye-track recording
+  --flip-x              Flip horizontal camera gaze axis
+  --flip-y              Flip vertical camera gaze axis
+  --width WIDTH         Export canvas width (default: 1920)
+  --height HEIGHT       Export canvas height (default: 1080)
+  --no-calibrate        Skip the automatic first-run eye calibration
+  --tui                 Run fullscreen black calibration TUI in current terminal
+  --static              Use static multi-point X calibration instead of smooth pursuit
+  --no-tui              Queue calibration without opening a Zellij calibration pane
+  --if-active           Only act when eye tracking is active
+  --model MODEL         Eye gaze model: unigaze_b16 (default), unigaze_l16,
+                        unigaze_h14
+  -y, --yes             Accept the one-time eye model download without prompting</code></pre><h2 id="cmd-focus"><a class="hash" href="#cmd-focus">#</a><code>mog focus</code> <a class="own" href="/docs/attention#cmd-focus">guide &rarr;</a></h2><pre><code>usage: mog focus [-h] [-z] [--list] [--json] [-s SESSION] [--config CONFIG]
+                 [query ...]
+
+positional arguments:
+  query                 Optional fuzzy query (pane ID, title, agent, or folder)
+
+options:
+  -h, --help            show this help message and exit
+  -z, --zoom            Toggle fullscreen zoom on the focused pane
+  --list                Print ranked matching panes without focusing
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-fun"><a class="hash" href="#cmd-fun">#</a><code>mog fun</code> <a class="own" href="/docs/fun#cmd-fun">guide &rarr;</a></h2><pre><code>usage: mog fun</code></pre><h2 id="cmd-harnesses"><a class="hash" href="#cmd-harnesses">#</a><code>mog harnesses</code> <a class="own" href="/docs/install#cmd-harnesses">guide &rarr;</a></h2><pre><code>usage: mog harnesses [-h] [--json] [--config CONFIG]
+
+options:
+  -h, --help       show this help message and exit
+  --json           Output JSON
+  --config CONFIG  Path to config.toml</code></pre><h2 id="cmd-help"><a class="hash" href="#cmd-help">#</a><code>mog help</code> <a class="own" href="/docs/install#cmd-help">guide &rarr;</a></h2><pre><code>usage: mog help [-h] [--agent] [--json] [-s SESSION] [--pane PANE] [topic]
+
+positional arguments:
+  topic                 Optional subcommand name
+
+options:
+  -h, --help            show this help message and exit
+  --agent               Print compact grouped cheat sheet for AI agents
+  --json                Output JSON (with --agent)
+  -s, --session SESSION
+                        Session hint
+  --pane PANE           Pane ID hint</code></pre><h2 id="cmd-history"><a class="hash" href="#cmd-history">#</a><code>mog history</code> <a class="own" href="/docs/triage#cmd-history">guide &rarr;</a></h2><pre><code>usage: mog history [-h] [--today] [--since SINCE] [-s SESSION] [-p PANE]
+                   [--agent AGENT] [--summary] [--limit LIMIT] [--json]
+                   [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --today               Show activity since local midnight today with summary
+  --since SINCE         Show activity since time spec (e.g. today, yesterday, 30m, 2h,
+                        1d, 7d)
+  -s, --session SESSION
+                        Filter by Zellij session name
+  -p, --pane PANE       Filter by pane ID (e.g. 3 or terminal_3)
+  --agent AGENT         Filter by agent name (e.g. agy, claude, codex)
+  --summary             Include sprint summary footer
+  --limit LIMIT         Maximum number of recent events to show (default: 40)
+  --json                Output JSON report
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-inbox"><a class="hash" href="#cmd-inbox">#</a><code>mog inbox</code> <a class="own" href="/docs/triage#cmd-inbox">guide &rarr;</a></h2><pre><code>usage: mog inbox [-h] [-s SESSION] [--waiting-only] [--once] [--json]
+                 [--interval INTERVAL] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --waiting-only        Include only waiting and flashing-ready panes (exclude plain
+                        idle panes)
+  --once                Print one inbox snapshot and exit
+  --json                Output inbox items as JSON
+  --interval INTERVAL   Refresh interval in seconds (default: 1.5)
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-init"><a class="hash" href="#cmd-init">#</a><code>mog init</code> <a class="own" href="/docs/install#cmd-init">guide &rarr;</a></h2><pre><code>usage: mog init [-h] [--force] [--config CONFIG]
+
+options:
+  -h, --help       show this help message and exit
+  --force          Overwrite existing config.toml
+  --config CONFIG  Target config path</code></pre><h2 id="cmd-install"><a class="hash" href="#cmd-install">#</a><code>mog install</code> <a class="own" href="/docs/install#cmd-install">guide &rarr;</a></h2><pre><code>usage: mog install [-h] [--only {agy,claude,codex}]
+
+options:
+  -h, --help            show this help message and exit
+  --only {agy,claude,codex}</code></pre><h2 id="cmd-konami"><a class="hash" href="#cmd-konami">#</a><code>mog konami</code> <a class="own" href="/docs/fun#cmd-konami">guide &rarr;</a></h2><pre><code>usage: mog konami [-h] [--duration DURATION] [--static] [--no-color] [--config CONFIG]
+
+Neon wireframe tunnel Easter egg for maximum terminal aura
+
+options:
+  -h, --help           show this help message and exit
+  --duration DURATION  Tunnel duration in seconds
+  --static             Print single frame and exit
+  --no-color           Disable ANSI color escapes
+  --config CONFIG      Path to config.toml</code></pre><h2 id="cmd-launch"><a class="hash" href="#cmd-launch">#</a><code>mog launch</code> <a class="own" href="/docs/launch#cmd-launch">guide &rarr;</a></h2><pre><code>usage: mog launch [-h] [-s SESSION] [--agents AGENTS] [--cols COLS] [-C CWD]
+                  [--slot-cwd SLOT_CWD] [-N] [--fresh] [--dry-run] [--tint]
+                  [--no-tint] [--config CONFIG] [--preset PRESET]
+                  [--template TEMPLATE] [--no-splash] [--stream] [--no-agent-context]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name (default from config)
+  --agents AGENTS       Agent grid spec, e.g. agy:3,claude:3
+  --cols COLS           Number of columns per row
+  -C, --cwd CWD         Working directory for all panes
+  --slot-cwd SLOT_CWD   Per-slot working directory (repeatable, in slot order)
+  -N, --new             Launch a new independent session (e.g. panemog-2) instead of
+                        attaching
+  --fresh               Replace any existing session
+  --dry-run             Print generated KDL layout and exit
+  --tint                Enable subtle pane background tinting
+  --no-tint             Keep native terminal color scheme (default)
+  --config CONFIG       Path to config.toml
+  --preset PRESET       Launch a saved workspace preset by name
+  --template TEMPLATE   Launch a saved multi-repo template blueprint
+  --no-splash           Skip the fullscreen intro splash
+  --stream, --redact    Launch in livestream privacy mode (redacts pane titles, live
+                        terminal PII/secrets, and disables --remote-control)
+  --no-agent-context    Disable automatic panemog context pointer</code></pre><h2 id="cmd-mouse"><a class="hash" href="#cmd-mouse">#</a><code>mog mouse</code> <a class="own" href="/docs/mouse#cmd-mouse">guide &rarr;</a></h2><pre><code>usage: mog mouse [-h] [-s SESSION] [--json] [--config CONFIG]
+                 [{status,start,stop,on,off,hover-on,hover-off,wispr-on,wispr-off}]
+
+positional arguments:
+  {status,start,stop,on,off,hover-on,hover-off,wispr-on,wispr-off}
+                        Daemon action (default: status)
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-next"><a class="hash" href="#cmd-next">#</a><code>mog next</code> <a class="own" href="/docs/attention#cmd-next">guide &rarr;</a></h2><pre><code>usage: mog next [-h] [-s SESSION] [--status {waiting,idle,working,fresh}] [--all]
+                [--list] [--json] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --status {waiting,idle,working,fresh}
+                        Cycle only panes with this status
+  --all                 Include working and fresh panes when cycling
+  --list                Print ranked candidate panes without focusing
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-onboard"><a class="hash" href="#cmd-onboard">#</a><code>mog onboard</code> <a class="own" href="/docs/install#cmd-onboard">guide &rarr;</a></h2><pre><code>usage: mog onboard [-h] [-y] [--heal] [--agent AGENT] [-s SESSION] [--config CONFIG]
+                   [--dry-run] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  -y, --yes             Accept defaults non-interactively (write missing starter
+                        config without prompting)
+  --heal                Automatically invoke an installed coding agent to fix
+                        remaining doctor warnings/failures
+  --agent AGENT         Preferred agent CLI for self-healing (claude, agy, codex,
+                        grok, opencode, cursor)
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml
+  --dry-run             Preview config, installers, doctor checks, and heal command
+                        without making changes
+  --json                Output structured JSON onboarding report</code></pre><h2 id="cmd-peek"><a class="hash" href="#cmd-peek">#</a><code>mog peek</code> <a class="own" href="/docs/triage#cmd-peek">guide &rarr;</a></h2><pre><code>usage: mog peek [-h] [-n LINES] [--full] [--ansi] [--json] [--wait] [-s SESSION]
+                [--config CONFIG]
+                [target]
+
+positional arguments:
+  target                Target pane ID (3 or terminal_3) or title substring
+
+options:
+  -h, --help            show this help message and exit
+  -n, --lines LINES     Number of trailing lines to show (default: 15)
+  --full                Capture full scrollback instead of viewport only
+  --ansi                Preserve ANSI colors and styling
+  --json                Output JSON
+  --wait                Wait for q or Enter before closing (for floating popup usage)
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-pet"><a class="hash" href="#cmd-pet">#</a><code>mog pet</code> <a class="own" href="/docs/fun#cmd-pet">guide &rarr;</a></h2><pre><code>usage: mog pet [-h] [-s SESSION] [--json] [--config CONFIG] [--camera CAMERA]
+               [--fps FPS] [--format FORMAT] [--out OUT] [--no-rec] [--flip-x]
+               [--flip-y] [--width WIDTH] [--height HEIGHT] [--no-calibrate] [--tui]
+               [--static] [--no-tui] [--if-active] [--model MODEL] [-y]
+               [{status,on,off,toggle,once,tricks,trick,feed,play,say,quip,talk,game,pat,skin,mood,name,journal,eye}]
+               [target ...]
+
+Aura-farming pixel mascot dashing to cooked panes
+
+positional arguments:
+  {status,on,off,toggle,once,tricks,trick,feed,play,say,quip,talk,game,pat,skin,mood,name,journal,eye}
+                        Pet action (default: status)
+  target                Optional target argument (trick, snack, toy, skin, chapter,
+                        name, message; `eye ...` is an alias of `mog eye ...`)
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml
+  --camera CAMERA       [experimental] Camera name or ID for eye capture
+  --fps FPS             [experimental] FPS for eye capture/export
+  --format, --fmt FORMAT
+                        Export format for eye export (json, csv, svg, blender, ae,
+                        all)
+  --out OUT             Output directory for eye export
+  --no-rec              Disable session eye-track recording
+  --flip-x              Flip horizontal camera gaze axis
+  --flip-y              Flip vertical camera gaze axis
+  --width WIDTH         Export canvas width (default: 1920)
+  --height HEIGHT       Export canvas height (default: 1080)
+  --no-calibrate        Skip the automatic first-run eye calibration
+  --tui                 Run fullscreen black calibration TUI in current terminal
+  --static              Use static multi-point X calibration instead of smooth pursuit
+  --no-tui              Queue calibration without opening a Zellij calibration pane
+  --if-active           Only act when eye tracking is active
+  --model MODEL         Eye gaze model: unigaze_b16 (default), unigaze_l16,
+                        unigaze_h14
+  -y, --yes             Accept the one-time eye model download without prompting</code></pre><h2 id="cmd-preset"><a class="hash" href="#cmd-preset">#</a><code>mog preset</code> <a class="own" href="/docs/launch#cmd-preset">guide &rarr;</a></h2><pre><code>usage: mog preset [-h] {save,list,show,delete,run} ...
+
+positional arguments:
+  {save,list,show,delete,run}
+    save                Save active tab layout as a preset
+    list                List saved workspace presets
+    show                Show a saved workspace preset
+    delete              Delete a saved workspace preset
+    run                 Launch a saved workspace preset
+
+options:
+  -h, --help            show this help message and exit</code></pre><h2 id="cmd-queue"><a class="hash" href="#cmd-queue">#</a><code>mog queue</code> <a class="own" href="/docs/orchestrate#cmd-queue">guide &rarr;</a></h2><pre><code>usage: mog queue [-h] {add,list,clear,pause,resume,next} ...
+
+positional arguments:
+  {add,list,clear,pause,resume,next}
+    add                 Queue a follow-up prompt onto a pane
+    list                List queued prompts
+    clear               Clear queued prompts
+    pause               Pause auto-dispatch for a pane queue
+    resume              Resume auto-dispatch for a pane queue
+    next                Dispatch next queued prompt immediately
+
+options:
+  -h, --help            show this help message and exit</code></pre><h2 id="cmd-race"><a class="hash" href="#cmd-race">#</a><code>mog race</code> <a class="own" href="/docs/race#cmd-race">guide &rarr;</a></h2><pre><code>usage: mog race [-h] [-p PROMPT] [-a AGENTS] [-C CWD] [--base BASE_REF] [-t TEST_CMD]
+                [--timeout TIMEOUT] [--stagger-ms STAGGER_MS] [--race-id RACE_ID]
+                [--clean-losers] [-f] [--dry-run] [--json] [-s SESSION]
+                [--config CONFIG]
+                [PROMPT|status|judge|pick|clean] [ARG ...]
+
+positional arguments:
+  PROMPT|status|judge|pick|clean
+                        Prompt to race, or subcommand (&#x27;status&#x27;, &#x27;judge&#x27;, &#x27;pick&#x27;,
+                        &#x27;clean&#x27;)
+  ARG                   Winner selector for &#x27;pick&#x27;, or remaining prompt words
+
+options:
+  -h, --help            show this help message and exit
+  -p, --prompt PROMPT   Prompt text to broadcast to race contestants
+  -a, --agents AGENTS   Comma-separated agent spec (e.g. &#x27;claude,codex,agy&#x27; or
+                        &#x27;claude:2,codex&#x27;)
+  -C, --cwd CWD         Repository path / working directory
+  --base, --base-ref BASE_REF
+                        Base Git ref to branch race worktrees from (default: HEAD)
+  -t, --test, --test-cmd TEST_CMD
+                        Verification command to run during &#x27;judge&#x27; (stored on start)
+  --timeout TIMEOUT     Timeout in seconds per contestant during &#x27;judge&#x27; (default:
+                        120)
+  --stagger-ms STAGGER_MS
+                        Delay in ms between prompt sends (default: 150)
+  --race-id RACE_ID     Explicit race ID to inspect, judge, pick, or clean
+  --clean-losers        Close losing panes and remove losing worktrees/branches after
+                        &#x27;pick&#x27;
+  -f, --force           Force remove dirty worktrees and unmerged branches during
+                        &#x27;clean&#x27;
+  --dry-run             Preview planned worktrees, panes, or merge without applying
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-redact"><a class="hash" href="#cmd-redact">#</a><code>mog redact</code> <a class="own" href="/docs/stream#cmd-redact">guide &rarr;</a></h2><pre><code>usage: mog redact [-h] [--global] [-s SESSION] [--json] [--config CONFIG]
+                  [{on,off,toggle,status}]
+
+positional arguments:
+  {on,off,toggle,status}
+                        Privacy mode action (default: status)
+
+options:
+  -h, --help            show this help message and exit
+  --global              Apply globally across sessions
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-refresh"><a class="hash" href="#cmd-refresh">#</a><code>mog refresh</code> <a class="own" href="/docs/attention#cmd-refresh">guide &rarr;</a></h2><pre><code>usage: mog refresh [-h] [-s SESSION] [--tint] [--no-tint] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --tint
+  --no-tint
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-relay"><a class="hash" href="#cmd-relay">#</a><code>mog relay</code> <a class="own" href="/docs/orchestrate#cmd-relay">guide &rarr;</a></h2><pre><code>usage: mog relay [-h] [--from-focused] [-n LINES] [--diff] [-p PROMPT]
+                 [--max-chars MAX_CHARS] [--no-enter] [--force] [--dry-run] [--json]
+                 [-s SESSION] [--config CONFIG]
+                 [source] [target]
+
+positional arguments:
+  source                Source pane ID or title substring (omit when using --from-
+                        focused)
+  target                Destination pane ID, title substring, status, or &#x27;all&#x27;
+
+options:
+  -h, --help            show this help message and exit
+  --from-focused        Relay from the currently focused pane (single-arg: --from-
+                        focused &lt;to&gt;)
+  -n, --lines LINES     Number of trailing scrollback lines to relay (default: 60)
+  --diff                Include &#x27;git diff HEAD&#x27; from the source pane&#x27;s CWD
+  -p, --prompt PROMPT   Optional instruction prefix prepended to the relayed payload
+  --max-chars MAX_CHARS
+                        Maximum payload character limit (default: 4000)
+  --no-enter            Write payload without pressing Enter
+  --force               Allow relaying a pane to itself
+  --dry-run             Preview payload and destination panes without sending
+  --json                Output results as JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-rename"><a class="hash" href="#cmd-rename">#</a><code>mog rename</code> <a class="own" href="/docs/attention#cmd-rename">guide &rarr;</a></h2><pre><code>usage: mog rename [-h] [-u] [-p PANE] [-s SESSION] [--config CONFIG] [title ...]
+
+positional arguments:
+  title                 Manual pane title
+
+options:
+  -h, --help            show this help message and exit
+  -u, --unlock          Unlock pane title and resume auto-summarizer
+  -p, --pane PANE       Target Zellij pane ID (defaults to ZELLIJ_PANE_ID or focused
+                        pane)
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-restore"><a class="hash" href="#cmd-restore">#</a><code>mog restore</code> <a class="own" href="/docs/launch#cmd-restore">guide &rarr;</a></h2><pre><code>usage: mog restore [-h] [--list] [--resume] [--no-resume] [--fresh] [--dry-run]
+                   [-s SESSION] [--json] [--config CONFIG]
+                   [snapshot]
+
+positional arguments:
+  snapshot              Snapshot ID or &#x27;latest&#x27;
+
+options:
+  -h, --help            show this help message and exit
+  --list                List available snapshots
+  --resume              Resume saved Claude/Codex sessions (default)
+  --no-resume           Open fresh panes in saved CWDs without resuming
+  --fresh               Replace existing live session
+  --dry-run             Print generated restore KDL without launching
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-save"><a class="hash" href="#cmd-save">#</a><code>mog save</code> <a class="own" href="/docs/launch#cmd-save">guide &rarr;</a></h2><pre><code>usage: mog save [-h] [--list] [--dry-run] [-s SESSION] [--json] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --list                List saved snapshots
+  --dry-run             Preview without saving
+  -s, --session SESSION
+                        Zellij session name
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-scores"><a class="hash" href="#cmd-scores">#</a><code>mog scores</code> <a class="own" href="/docs/fun#cmd-scores">guide &rarr;</a></h2><pre><code>usage: mog scores [-h] [--initials INITIALS] [--today] [--no-sync] [--days DAYS]
+                  [--reset] [-y] [--no-rivals] [--no-color] [--json] [--config CONFIG]
+                  [{show,sync,reset}]
+
+Arcade high-score cabinet and terminal SMV leaderboard
+
+positional arguments:
+  {show,sync,reset}    Scores action: show (default), sync (token backfill), or reset
+
+options:
+  -h, --help           show this help message and exit
+  --initials INITIALS  Set 3-character arcade cabinet initials in config.toml
+  --today              Show today&#x27;s score and stats only
+  --no-sync            Skip automatic local agent token log sync
+  --days DAYS          Token log lookback window in days (default: 30)
+  --reset              Reset saved high-score history (requires --yes in non-
+                       interactive shells)
+  -y, --yes            Confirm --reset non-interactively
+  --no-rivals          Hide classic 1983 Atari CPU rival entries on empty/short boards
+  --no-color           Disable ANSI neon CRT color output
+  --json               Output JSON
+  --config CONFIG      Path to config.toml</code></pre><h2 id="cmd-send"><a class="hash" href="#cmd-send">#</a><code>mog send</code> <a class="own" href="/docs/orchestrate#cmd-send">guide &rarr;</a></h2><pre><code>usage: mog send [-h] [-m MESSAGE] [--status {working,idle,waiting,fresh}] [--idle]
+                [--agent AGENT] [--all] [-y] [--no-enter] [--exclude-self] [--dry-run]
+                [--json] [-s SESSION] [--config CONFIG]
+                [target] [text ...]
+
+positional arguments:
+  target                Target pane ID (3 or terminal_3), title substring, status, or
+                        &#x27;all&#x27;
+  text                  Text or command to send (alternative to -m/--message)
+
+options:
+  -h, --help            show this help message and exit
+  -m, --message, --text MESSAGE
+                        Text or command to send
+  --status {working,idle,waiting,fresh}
+                        Filter target panes by agent status
+  --idle                Target idle panes (shorthand for --status idle)
+  --agent AGENT         Filter target panes by agent name (e.g. agy, claude, codex)
+  --all                 Target all panes (requires --yes unless --dry-run)
+  -y, --yes             Confirm sending when targeting all panes
+  --no-enter            Write text without pressing Enter
+  --exclude-self        Skip the current pane ($ZELLIJ_PANE_ID)
+  --dry-run             Preview matched panes without sending
+  --json                Output results as JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-serve"><a class="hash" href="#cmd-serve">#</a><code>mog serve</code> <a class="own" href="/docs/serve#cmd-serve">guide &rarr;</a></h2><pre><code>usage: mog serve [-h] [--host HOST] [--port PORT] [--tailscale] [--token TOKEN]
+                 [--no-auth] [--interval INTERVAL] [--lines LINES] [-s SESSION]
+                 [--config CONFIG] [--dry-run] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --host HOST           Bind address (default: 127.0.0.1; overridden by --tailscale)
+  --port PORT           TCP listen port (default: 8765)
+  --tailscale           Bind to this host&#x27;s detected Tailscale IPv4 address (fallback
+                        127.0.0.1)
+  --token TOKEN         Explicit bearer token (default: random token generated on
+                        startup)
+  --no-auth             Disable bearer token authentication (not recommended outside
+                        localhost)
+  --interval INTERVAL   SSE push interval in seconds (default: 1.0)
+  --lines LINES         Scrollback lines per pane preview (default: 20)
+  -s, --session SESSION
+                        Zellij session name (defaults to $ZELLIJ_SESSION_NAME or
+                        config)
+  --config CONFIG       Path to panemog TOML config file
+  --dry-run             Print resolved cockpit URL and JSON configuration summary
+                        without serving
+  --json                Output JSON (with --dry-run)</code></pre><h2 id="cmd-setup-terminal"><a class="hash" href="#cmd-setup-terminal">#</a><code>mog setup-terminal</code> <a class="own" href="/docs/install#cmd-setup-terminal">guide &rarr;</a></h2><pre><code>usage: mog setup-terminal [-h] [--terminal TERMINAL] [--config CONFIG] [--path PATH]
+                          [--dry-run] [--check] [--json]
+
+options:
+  -h, --help           show this help message and exit
+  --terminal TERMINAL  Target terminal emulator (auto, wezterm, ghostty, kitty,
+                       iterm2)
+  --config CONFIG      Path to terminal config file
+  --path PATH          Explicit terminal config path
+  --dry-run            Preview without writing
+  --check              Check terminal config without editing
+  --json               Output JSON</code></pre><h2 id="cmd-setup-wezterm"><a class="hash" href="#cmd-setup-wezterm">#</a><code>mog setup-wezterm</code> <a class="own" href="/docs/install#cmd-setup-wezterm">guide &rarr;</a></h2><pre><code>usage: mog setup-wezterm [-h] [--path PATH] [--dry-run] [--remove] [--print]
+                         [--config CONFIG]
+
+options:
+  -h, --help       show this help message and exit
+  --path PATH      Path to WezTerm config (default: ~/.wezterm.lua)
+  --dry-run        Preview changes without modifying ~/.wezterm.lua
+  --remove         Remove the panemog right-click block from ~/.wezterm.lua
+  --print          Print the WezTerm Lua snippet and exit
+  --config CONFIG  Path to config.toml</code></pre><h2 id="cmd-setup-zellij"><a class="hash" href="#cmd-setup-zellij">#</a><code>mog setup-zellij</code> <a class="own" href="/docs/install#cmd-setup-zellij">guide &rarr;</a></h2><pre><code>usage: mog setup-zellij [-h] [--config-file CONFIG_FILE] [--no-keys] [--keep-hover]
+                        [--dry-run] [--uninstall]
+
+options:
+  -h, --help            show this help message and exit
+  --config-file CONFIG_FILE
+                        Path to Zellij config.kdl (default:
+                        ~/.config/zellij/config.kdl)
+  --no-keys             Skip installing Alt+Shift keybindings
+  --keep-hover          Keep Zellij default mouse_hover_effects instead of setting
+                        false
+  --dry-run             Print planned config block without modifying config.kdl
+  --uninstall           Remove the panemog block from Zellij config.kdl</code></pre><h2 id="cmd-sound"><a class="hash" href="#cmd-sound">#</a><code>mog sound</code> <a class="own" href="/docs/alerts#cmd-sound">guide &rarr;</a></h2><pre><code>usage: mog sound [-h] [--slot SLOT] [--agent AGENT] [--combo COMBO] [--volume VOLUME]
+                 [--json] [--config CONFIG]
+                 [{on,off,toggle,status,test}] [cue]
+
+positional arguments:
+  {on,off,toggle,status,test}
+                        Sound action: on, off, toggle, status, or test
+  cue                   Cue name for &#x27;mog sound test [cue]&#x27;
+
+options:
+  -h, --help            show this help message and exit
+  --slot SLOT           Slot 1-6 for hover cue test
+  --agent AGENT         Agent name (agy/claude/codex) for done cue test
+  --combo COMBO         Combo tier 1-4 for ack_combo test
+  --volume VOLUME       Override playback volume multiplier
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-splash"><a class="hash" href="#cmd-splash">#</a><code>mog splash</code> <a class="own" href="/docs/launch#cmd-splash">guide &rarr;</a></h2><pre><code>usage: mog splash [-h] [--duration DURATION] [--static] [--no-color] [--config CONFIG]
+
+options:
+  -h, --help           show this help message and exit
+  --duration DURATION  Animation duration in seconds
+  --static             Print final frame once and exit
+  --no-color           Disable ANSI color escapes
+  --config CONFIG      Path to config.toml</code></pre><h2 id="cmd-status"><a class="hash" href="#cmd-status">#</a><code>mog status</code> <a class="own" href="/docs/attention#cmd-status">guide &rarr;</a></h2><pre><code>usage: mog status [-h] [-s SESSION] [--json] [-w] [--interval INTERVAL] [--once]
+                  [--keep-open] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+  --json
+  -w, --watch           Watch panes in a live TUI dashboard
+  --interval INTERVAL   Watch refresh interval in seconds
+  --once                Render one dashboard snapshot and exit
+  --keep-open           Stay open after focusing a pane
+  --config CONFIG</code></pre><h2 id="cmd-swap"><a class="hash" href="#cmd-swap">#</a><code>mog swap</code> <a class="own" href="/docs/grid#cmd-swap">guide &rarr;</a></h2><pre><code>usage: mog swap [-h] [-p PANE] [-s SESSION] [--force] [--dry-run] [--config CONFIG]
+                [agent]
+
+positional arguments:
+  agent                 Replacement agent name (prompts interactively if omitted in a
+                        TTY)
+
+options:
+  -h, --help            show this help message and exit
+  -p, --pane PANE       Target Zellij pane ID (e.g. 3 or terminal_3; default: focused
+                        pane)
+  -s, --session SESSION
+                        Zellij session name
+  --force               Swap even if the target pane is currently working or waiting
+  --dry-run             Print the zellij action new-pane command without running
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-template"><a class="hash" href="#cmd-template">#</a><code>mog template</code> <a class="own" href="/docs/launch#cmd-template">guide &rarr;</a></h2><pre><code>usage: mog template [-h] {save,load,run,list,show,delete} ...
+
+positional arguments:
+  {save,load,run,list,show,delete}
+    save                Save active grid as a template blueprint
+    load                Launch a saved template blueprint
+    run                 Alias for &#x27;template load&#x27;
+    list                List saved template blueprints
+    show                Show a saved template blueprint
+    delete              Delete a saved template blueprint
+
+options:
+  -h, --help            show this help message and exit</code></pre><h2 id="cmd-top"><a class="hash" href="#cmd-top">#</a><code>mog top</code> <a class="own" href="/docs/triage#cmd-top">guide &rarr;</a></h2><pre><code>usage: mog top [-h] [-s SESSION] [--interval INTERVAL] [--once] [--keep-open]
+               [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --interval INTERVAL   Refresh interval in seconds (default: 1.0)
+  --once                Render one snapshot and exit
+  --keep-open           Stay open after focusing a pane
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-uninstall"><a class="hash" href="#cmd-uninstall">#</a><code>mog uninstall</code> <a class="own" href="/docs/install#cmd-uninstall">guide &rarr;</a></h2><pre><code>usage: mog uninstall [-h] [--only {agy,claude,codex}]
+
+options:
+  -h, --help            show this help message and exit
+  --only {agy,claude,codex}</code></pre><h2 id="cmd-unpin"><a class="hash" href="#cmd-unpin">#</a><code>mog unpin</code> <a class="own" href="/docs/attention#cmd-unpin">guide &rarr;</a></h2><pre><code>usage: mog unpin [-h] [-p PANE] [-s SESSION] [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  -p, --pane PANE       Target Zellij pane ID (defaults to ZELLIJ_PANE_ID or focused
+                        pane)
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-vibe"><a class="hash" href="#cmd-vibe">#</a><code>mog vibe</code> <a class="own" href="/docs/fun#cmd-vibe">guide &rarr;</a></h2><pre><code>usage: mog vibe [-h] [-s SESSION] [--volume VOLUME] [--threshold THRESHOLD] [--json]
+                [--config CONFIG]
+                [{on,off,toggle,status,chill,hyper}]
+
+Ambient Synthworld synth loop daemon (swells when 4+ panes are locked in)
+
+positional arguments:
+  {on,off,toggle,status,chill,hyper}
+                        Vibe action: on (auto-swell), off, toggle, status, chill, or
+                        hyper
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  --volume VOLUME       Override vibe volume multiplier (default: 0.20)
+  --threshold THRESHOLD
+                        Working-pane threshold for auto-hyper swell (default: 4)
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-wt"><a class="hash" href="#cmd-wt">#</a><code>mog wt</code> <a class="own" href="/docs/grid#cmd-wt">guide &rarr;</a></h2><pre><code>usage: mog wt [-h] [-s SESSION] [-C CWD] [--base BASE_REF] [-f] [--no-balance]
+              [--dry-run] [--json] [-y] [--config CONFIG]
+              [BRANCH|list|clean|new] [ARG ...]
+
+positional arguments:
+  BRANCH|list|clean|new
+                        Action (&#x27;list&#x27;, &#x27;clean&#x27;, &#x27;new&#x27;) or branch name to spawn
+  ARG                   Agent name (shorthand) or branch and agent (for &#x27;new&#x27;)
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session name
+  -C, --cwd CWD         Repository path / working directory
+  --base BASE_REF       Base Git ref for creating a new branch
+  -f, --floating        Open as a floating pane (skips grid balance)
+  --no-balance          Do not auto-balance the grid after spawning
+  --dry-run             Preview planned command or clean targets without applying
+  --json                Output JSON (for list/clean)
+  -y, --yes             Confirm removing clean idle worktrees without prompting
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-zoom"><a class="hash" href="#cmd-zoom">#</a><code>mog zoom</code> <a class="own" href="/docs/attention#cmd-zoom">guide &rarr;</a></h2><pre><code>usage: mog zoom [-h] [--list] [--json] [-s SESSION] [--config CONFIG] [query ...]
+
+positional arguments:
+  query                 Optional fuzzy query (pane ID, title, agent, or folder)
+
+options:
+  -h, --help            show this help message and exit
+  --list                Print ranked matching panes without focusing
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-zoom-at"><a class="hash" href="#cmd-zoom-at">#</a><code>mog zoom-at</code> <a class="own" href="/docs/mouse#cmd-zoom-at">guide &rarr;</a></h2><pre><code>usage: mog zoom-at [-h] [--col COL] [--row ROW] [--from-cursor] [--cols COLS]
+                   [--rows ROWS] [--pane-px PANE_PX] [--win-px WIN_PX] [--dpi DPI]
+                   [--tab-bar TAB_BAR] [--tab-bar-bottom TAB_BAR_BOTTOM]
+                   [--title TITLE] [--pid PID] [-s SESSION] [--dry-run] [--json]
+                   [--config CONFIG]
+
+options:
+  -h, --help            show this help message and exit
+  --col COL             0-based terminal column
+  --row ROW             0-based terminal row
+  --from-cursor         Resolve target cell from current macOS mouse cursor and
+                        WezTerm window
+  --cols COLS           Terminal viewport columns
+  --rows ROWS           Terminal viewport rows
+  --pane-px PANE_PX     Pane pixel dimensions WxH
+  --win-px WIN_PX       Window pixel dimensions WxH
+  --dpi DPI             Display DPI (e.g. 144)
+  --tab-bar TAB_BAR     Whether WezTerm tab bar is visible (0|1)
+  --tab-bar-bottom TAB_BAR_BOTTOM
+                        Whether WezTerm tab bar is at bottom (0|1)
+  --title TITLE         Pane title string (used to infer session)
+  --pid PID             Optional window/pane process ID
+  -s, --session SESSION
+                        Zellij session name
+  --dry-run             Resolve target pane without applying action
+  --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre></main></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>
