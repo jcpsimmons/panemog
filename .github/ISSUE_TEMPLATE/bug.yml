@@ -1,0 +1,32 @@
+name: Bug report
+description: Something in panemog is broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the command you ran. A screenshot helps for layout or color problems.
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `mog doctor`
+      description: It checks Zellij, the hooks and your config. Remove any paths you don't want public.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Run `mog --version` and `zellij --version`.
+      placeholder: panemog 0.8.1, zellij 0.46.1
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: OS, terminal and agents
+      placeholder: macOS 15, WezTerm, Claude Code and Codex
