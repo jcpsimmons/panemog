@@ -12,6 +12,9 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - **Eye tracking is its own feature (`mog eye`):** It no longer needs CyberPet. A separate `mog _eye` daemon owns the camera, calibration, pane focus, reticle, top bar and voice, starts when you turn a mode on, and exits a few seconds after `mog eye off`. `mog pet eye ...` still works as an alias. The pet's `eyes`/`follow` modes read the shared gaze sample instead of running their own tracker. Status messages show as an amber notice in the eye top bar instead of a pet speech bubble. Saved calibration carries over.
 - Brief app switches no longer restart the eye tracker; it stops only after two minutes in the background.
 
+### Fixed
+- agy `/fork` no longer opens a duplicate pane when the fork fails. agy reads any text after `/fork` as a target project ID, so `/fork <prompt>` fails and the pane stays on the original conversation. panemog now checks agy's own log for the fork result before opening a pane.
+
 ### Added
 - Forking opens a second pane so both conversations stay visible: Claude `/fork` (the new pane attaches to the background copy), Claude `/branch` and agy `/fork` (the new pane resumes the original). The grid rebalances, focus stays where you typed, and eye tracking picks up the new layout. Turn off with `forks.auto_pane = false`.
 - Voice follows gaze: saying "send it" now works. panemog watches the default mic's loudness (never the audio itself) and, on a pause, commits the dictation so the words land, sends if they end in "send it", otherwise keeps dictating.

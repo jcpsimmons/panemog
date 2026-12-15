@@ -2,7 +2,9 @@ import io
 import json
 import os
 import tempfile
+import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from panemog import forks
@@ -123,21 +125,66 @@ class TestClaudeFork(ForkTestBase):
         self.assertEqual(load_pane_state("grid", "4")["title"], "original work")
 
 
+def _ok(*_a, **_k) -> str:
+    return "ok"
+
+
 class TestAgyFork(ForkTestBase):
     def test_history_fork_line_opens_original_beside(self) -> None:
         self._pane("6", "agy", "conv-a", title="agy work")
         self._pane("7", "agy", "conv-b")
         spawn = mock.Mock()
         entry = {"display": "/fork", "type": "slash_command", "conversationId": "conv-a", "workspace": "/w"}
-        self.assertEqual(forks.apply_agy_fork_entry("grid", {}, entry, spawn_fn=spawn), ["6"])
+        self.assertEqual(forks.apply_agy_fork_entry("grid", {}, entry, spawn_fn=spawn, outcome_fn=_ok), ["6"])
         self.assertEqual(spawn.call_args.kwargs["resume_id"], "conv-a")
         self.assertEqual(spawn.call_args.kwargs["source_pane"], "6")
         self.assertEqual(load_pane_state("grid", "6")["session_id"], "")
         spawn.reset_mock()
         for e in ({"display": "fork the repo", "conversationId": "conv-b"},
                   {"display": "/clear", "type": "slash_command", "conversationId": "conv-b"}):
-            self.assertEqual(forks.apply_agy_fork_entry("grid", {}, e, spawn_fn=spawn), [])
+            self.assertEqual(forks.apply_agy_fork_entry("grid", {}, e, spawn_fn=spawn, outcome_fn=_ok), [])
         spawn.assert_not_called()
+
+    def test_failed_agy_fork_opens_no_pane(self) -> None:
+        # `/fork <text>`: agy reads the text as a project ID and the fork fails, but the
+        # history line is still written. The pane stays on the original conversation.
+        self._pane("6", "agy", "conv-a", title="agy work")
+        spawn = mock.Mock()
+        entry = {"display": "/fork make a skill", "type": "slash_command", "conversationId": "conv-a"}
+        self.assertEqual(
+            forks.apply_agy_fork_entry("grid", {}, entry, spawn_fn=spawn, outcome_fn=lambda *a, **k: "failed"), []
+        )
+        spawn.assert_not_called()
+        self.assertEqual(load_pane_state("grid", "6")["session_id"], "conv-a")
+
+    def test_agy_fork_outcome_reads_agy_log(self) -> None:
+        conv = "4196fe52-54d3-4f2f-8a8e-419592a33c09"
+        ts = time.mktime((2026, 12, 15, 10, 6, 25, 0, 0, -1))
+        failed = (
+            "I1215 10:06:25.611877   57032 conversation_manager.go:3262] Forking conversation "
+            f'{conv} (targetProjectID="the mike judge quotes")\n'
+            'E1215 10:06:25.611918   57032 fork.go:36] fork failed: invalid project ID format: "x"\n'
+        )
+        ok = (
+            f'I1215 10:06:25.353484    4793 conversation_manager.go:3072] Forking conversation {conv} (targetProjectID="")\n'
+            f"I1215 10:06:25.373773    4793 server.go:3122] Forked conversation {conv} -> 7ecffebf-929c-49cc-baa8-35610b5db603\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            log_file = d / "cli-20261215_092003.log"
+            for text, want in ((failed, "failed"), (ok, "ok")):
+                log_file.write_text("I1215 10:06:07.695131   54982 input_loop.go:145] other\n" + text)
+                os.utime(log_file, (ts, ts))
+                self.assertEqual(forks.agy_fork_outcome(conv, ts * 1000, log_dir=d, wait=0), want)
+            # A fork of the same conversation an hour earlier does not count.
+            log_file.write_text(ok.replace("10:06:25", "09:06:25"))
+            os.utime(log_file, (ts, ts))
+            self.assertIsNone(forks.agy_fork_outcome(conv, ts * 1000, log_dir=d, wait=0))
+            # Waits for agy to write the result, then gives up.
+            log_file.write_text("")
+            sleeps: list[float] = []
+            self.assertIsNone(forks.agy_fork_outcome(conv, ts * 1000, log_dir=d, wait=0.05, poll=0.01,
+                                                     sleep_fn=sleeps.append))
 
     def test_fork_title(self) -> None:
         self.assertEqual(forks.fork_title("agy work"), "agy work ⑂")

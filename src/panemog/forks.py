@@ -8,7 +8,8 @@
 - Claude ``/branch`` switches this pane into the copy; the new pane resumes the original.
 - Antigravity ``/fork`` switches this pane into the copy too (it fires no hook, but writes
   ``/fork`` to its history file, which the agy watcher tails); the new pane resumes the
-  original conversation.
+  original conversation. agy writes that line even when the fork fails (``/fork <text>``
+  reads the text as a project ID), so the pane opens only once agy's log confirms it.
 
 The fork pane splits the source pane vertically (side by side, leaving the rest of the
 grid untouched) and restores focus afterward. The eye daemon re-reads pane geometry and
@@ -385,6 +386,77 @@ def is_fork_history_entry(entry: Any) -> bool:
     return bool(str(entry.get("conversationId") or "").strip())
 
 
+def agy_log_dir() -> Path:
+    return Path.home() / ".gemini" / "antigravity-cli" / "log"
+
+
+_GLOG_TIME = re.compile(r"^[IWEF](\d{2})(\d{2}) (\d{2}):(\d{2}):(\d{2})\.(\d+)")
+
+
+def _glog_epoch(line: str, year: int) -> float | None:
+    m = _GLOG_TIME.match(line)
+    if not m:
+        return None
+    mon, day, hh, mm, ss, frac = m.groups()
+    try:
+        base = time.mktime((year, int(mon), int(day), int(hh), int(mm), int(ss), 0, 0, -1))
+    except (OverflowError, ValueError):
+        return None
+    return base + float(f"0.{frac}")
+
+
+def agy_fork_outcome(
+    conv: str,
+    entry_ts_ms: float | None,
+    *,
+    log_dir: Path | None = None,
+    wait: float = 3.0,
+    poll: float = 0.1,
+    window: float = 15.0,
+    sleep_fn: Any = time.sleep,
+) -> str | None:
+    """Did agy's ``/fork`` of ``conv`` succeed? Reads agy's own CLI log.
+
+    agy writes the ``/fork`` history line even when the fork fails (for example
+    ``/fork <text>``, where agy reads the text as a target project ID), so the history
+    line alone is not proof. Returns ``"ok"`` on ``Forked conversation <conv> -> ...``,
+    ``"failed"`` on ``fork failed``, and None when the log shows neither in time.
+    """
+    d = log_dir or agy_log_dir()
+    ref = (entry_ts_ms / 1000.0) if entry_ts_ms else time.time()
+    year = time.localtime(ref).tm_year
+    start_marker = f"Forking conversation {conv}"
+    ok_marker = f"Forked conversation {conv} ->"
+    deadline = time.monotonic() + max(0.0, wait)
+    while True:
+        try:
+            logs = [f for f in d.glob("cli-*.log") if f.stat().st_mtime >= ref - window]
+        except OSError:
+            logs = []
+        for f in logs:
+            try:
+                with f.open("rb") as fh:
+                    fh.seek(max(0, f.stat().st_size - 512_000))
+                    lines = fh.read().decode("utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            started = False
+            for ln in lines:
+                if start_marker in ln:
+                    at = _glog_epoch(ln, year)
+                    started = at is not None and abs(at - ref) <= window
+                    continue
+                if not started:
+                    continue
+                if ok_marker in ln:
+                    return "ok"
+                if "fork failed" in ln:
+                    return "failed"
+        if time.monotonic() >= deadline:
+            return None
+        sleep_fn(poll)
+
+
 def apply_agy_fork_entry(
     session: str,
     cfg: dict[str, Any],
@@ -394,6 +466,7 @@ def apply_agy_fork_entry(
     config_override: str | None = None,
     list_states_fn: Any = None,
     spawn_fn: Any = None,
+    outcome_fn: Any = None,
 ) -> list[str]:
     """agy ``/fork`` (live history line): open a pane resuming the original conversation."""
     if not is_fork_history_entry(entry) or not forks_enabled(cfg):
@@ -401,6 +474,15 @@ def apply_agy_fork_entry(
     from panemog.state import list_pane_states
 
     conv = str(entry.get("conversationId") or "").strip()
+    ts = entry.get("timestamp")
+    outcome = (outcome_fn or agy_fork_outcome)(conv, float(ts) if isinstance(ts, (int, float)) else None)
+    if outcome == "failed":
+        # The pane stayed on the original conversation: a second pane would just
+        # open the same conversation twice.
+        log(f"[{session}] agy fork of {conv[:8]} failed in agy (see its log); not opening a pane")
+        return []
+    if outcome is None:
+        log(f"[{session}] agy fork of {conv[:8]}: no fork result in agy's log; opening a pane anyway")
     spawn = spawn_fn or spawn_fork_pane
     opened: list[str] = []
     for st in (list_states_fn or list_pane_states)(session):
