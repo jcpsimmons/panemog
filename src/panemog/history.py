@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-import argparse
 import json
 import math
 import os
 import re
 import sys
-import tempfile
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import argparse
 
 from panemog.config import load_config
 from panemog.state import normalize_pane_id, state_dir
@@ -65,6 +66,8 @@ def _rotate_history_file(path: Path, keep_lines: int = ROTATE_KEEP_LINES) -> Non
     lines = [ln for ln in content.splitlines() if ln.strip()]
     tail = lines[-keep_lines:] if keep_lines > 0 else []
     new_text = ("\n".join(tail) + "\n") if tail else ""
+
+    import tempfile
 
     fd, tmp_path = tempfile.mkstemp(dir=path.parent, prefix=".tmp-history-")
     try:

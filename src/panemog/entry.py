@@ -7,8 +7,35 @@ pulls in) is imported.
 
 from __future__ import annotations
 
-import argparse
 import sys
+
+HOOK_AGENTS = ("agy", "claude", "codex")
+
+
+def _parse_hook_argv(rest: list[str]) -> tuple[str, str | None, str | None] | None:
+    """Parse `hook <agent> [event] [--config PATH]` without importing argparse.
+
+    Returns None for anything unusual so argparse can produce its usual error.
+    """
+    pos: list[str] = []
+    config: str | None = None
+    i = 0
+    while i < len(rest):
+        a = rest[i]
+        if a == "--config" and i + 1 < len(rest):
+            config = rest[i + 1]
+            i += 2
+            continue
+        if a.startswith("--config="):
+            config = a.split("=", 1)[1]
+        elif a.startswith("-"):
+            return None
+        else:
+            pos.append(a)
+        i += 1
+    if not 1 <= len(pos) <= 2 or pos[0] not in HOOK_AGENTS:
+        return None
+    return pos[0], (pos[1] if len(pos) == 2 else None), config
 
 
 def fast_path(argv: list[str]) -> int | None:
@@ -21,11 +48,20 @@ def fast_path(argv: list[str]) -> int | None:
         return None
     if any(a in ("-h", "--help") for a in argv[1:]):
         return None
+    if argv[0] == "hook":
+        parsed = _parse_hook_argv(argv[1:])
+        if parsed is not None:
+            from panemog.hooks import handle_hook
+
+            agent, event, config = parsed
+            return handle_hook(agent, event, config_override=config)
+    import argparse
+
     p = argparse.ArgumentParser(prog=f"mog {argv[0]}", add_help=False)
     p.add_argument("--config")
     cmd = argv[0]
     if cmd == "hook":
-        p.add_argument("agent", choices=["agy", "claude", "codex"])
+        p.add_argument("agent", choices=list(HOOK_AGENTS))
         p.add_argument("event", nargs="?")
     elif cmd == "_worker":
         p.add_argument("session")

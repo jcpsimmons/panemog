@@ -5,9 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import subprocess
-import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -213,9 +211,15 @@ def _call_anthropic(api_key: str, model: str, prompt: str, timeout: float = 8.0)
     return None
 
 
+def _which(name: str) -> str | None:
+    import shutil  # deferred: shutil is slow to import on the hook path
+
+    return shutil.which(name)
+
+
 def _find_claude_bin() -> str | None:
     for candidate in (
-        shutil.which("claude"),
+        _which("claude"),
         str(Path.home() / ".local" / "bin" / "claude"),
         "/opt/homebrew/bin/claude",
         "/usr/local/bin/claude",
@@ -234,6 +238,8 @@ def _call_claude_cli(prompt: str, timeout: float = 25.0) -> str | None:
     env["CC_AUTO_RETITLE_CHILD"] = "1"
     env.pop("ZELLIJ_PANE_ID", None)
     env.pop("ZELLIJ_SESSION_NAME", None)
+    import tempfile
+
     with tempfile.TemporaryDirectory() as tmpdir:
         res = subprocess.run(
             [

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 from collections.abc import Sequence
 from typing import Any
@@ -15,6 +14,8 @@ from panemog.state import log, normalize_pane_id
 
 def find_zellij() -> str | None:
     """Locate the zellij binary on PATH."""
+    import shutil
+
     return shutil.which("zellij")
 
 

@@ -17,7 +17,6 @@ agent badges every 0.35 s, so gaze/voice targeting follows automatically.
 
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
@@ -25,7 +24,10 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import argparse
 
 from panemog.state import (
     load_pane_state,
@@ -318,6 +320,8 @@ def cmd_fork_pane(args: argparse.Namespace, *, panemog_bin: str, balance_fn: Any
         pass
     if balance_fn is not None and bool((cfg.get("forks") or {}).get("rebalance", False)):
         try:
+            import argparse
+
             balance_fn(argparse.Namespace(session=session, rows=None, cols=None, dry_run=False, config=getattr(args, "config", None)))
         except Exception as exc:
             log(f"[{session}] fork pane balance failed: {exc!r}")

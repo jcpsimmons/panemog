@@ -5,7 +5,6 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -26,6 +25,12 @@ from panemog.zellij import apply_pane_appearance, list_sessions
 
 CLEAR_COMMANDS = frozenset({"/clear", "/new"})
 DEFAULT_TAIL_BYTES = 262_144
+
+
+def _which(name: str) -> str | None:
+    import shutil  # deferred: shutil is slow to import on the hook path
+
+    return shutil.which(name)
 
 
 def agy_history_path() -> Path:
@@ -403,7 +408,7 @@ def run_agy_watcher(
 
                                         apply_agy_fork_entry(
                                             session, cfg, parsed, config_override=config_override,
-                                            panemog_cmd=shutil.which("mog") or shutil.which("panemog"),
+                                            panemog_cmd=_which("mog") or _which("panemog"),
                                         )
                                     except Exception as exc:
                                         log(f"[{session}] agy fork pane error: {exc!r}")

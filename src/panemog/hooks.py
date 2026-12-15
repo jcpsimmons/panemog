@@ -5,8 +5,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
-import sqlite3
 import subprocess
 import sys
 import time
@@ -119,6 +117,8 @@ def _agy_db_title(conv_id: str, max_words: int = 3, max_chars: int = 24) -> str:
     if not db_path.is_file():
         return ""
     try:
+        import sqlite3
+
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=0.2)
         try:
             row = conn.execute(
@@ -986,6 +986,8 @@ def install_claude_hooks(panemog_bin: str, claude_dir: Path | None = None) -> Pa
     settings_path = _claude_settings_path(claude_dir)
     settings_path.parent.mkdir(parents=True, exist_ok=True)
     if settings_path.is_file():
+        import shutil
+
         shutil.copy2(settings_path, settings_path.with_name("settings.json.bak-panemog"))
         data = json.loads(settings_path.read_text(encoding="utf-8"))
     else:
@@ -1036,6 +1038,8 @@ def install_agy_hooks(panemog_bin: str, gemini_dir: Path | None = None) -> Path:
     hooks_path = _agy_hooks_path(gemini_dir)
     hooks_path.parent.mkdir(parents=True, exist_ok=True)
     if hooks_path.is_file():
+        import shutil
+
         shutil.copy2(hooks_path, hooks_path.with_name("hooks.json.bak-panemog"))
         data = json.loads(hooks_path.read_text(encoding="utf-8"))
     else:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -47,6 +46,8 @@ def save_pane_state(session: str, pane_id: str, state: dict[str, Any]) -> None:
     """Atomically write pane state JSON to disk."""
     path = pane_state_path(session, pane_id)
     path.parent.mkdir(parents=True, exist_ok=True)
+    import tempfile
+
     fd, tmp_path = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
