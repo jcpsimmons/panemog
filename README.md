@@ -4,6 +4,8 @@ Live site and browser simulator: [panemog.pdl.wtf](https://panemog.pdl.wtf)
 
 A configurable 6-up Zellij grid for running Claude Code, Codex, `agy`, or custom CLIs at the same time. Stop larping as a 10x multi-agent operator while five unnamed "claude" tabs sit cooked on a `y/n` prompt. Panemog names every pane after its real task, flashes the exact agent that needs you, and snaps chopped grids back into clean geometry with one command.
 
+[![Watch the walkthrough on YouTube](https://img.youtube.com/vi/EMe1j1Km58E/maxresdefault.jpg)](https://youtu.be/EMe1j1Km58E)
+
 ```text
 +-----------------------+-----------------------+-----------------------+
 | 🔵 ● wezterm tab ui   | 🔵 ✓ stripe webhook   | 🔵 ✓ auth refactor    |
