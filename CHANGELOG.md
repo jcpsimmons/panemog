@@ -4,6 +4,8 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-15
+
 ### Upgrade note
 - **Hover focus and Wispr auto-Enter are now off by default.** If you relied on them and your config has no `[mouse]` section, run `mog mouse on` (saved per session name) or set `hover_focus = true` and `wispr_auto_enter = true` under `[mouse]` in `~/.config/panemog/config.toml`. Configs that already set either key are unchanged. `middle_click_zoom` and `shift_right_click_clone` are WezTerm bindings from `mog setup-wezterm` and do not depend on these flags.
 

@@ -21,7 +21,7 @@
         let
           panemog = pkgs.python3Packages.buildPythonApplication {
             pname = "panemog";
-            version = "0.7.0";
+            version = "0.8.0";
             pyproject = true;
 
             src = self;
