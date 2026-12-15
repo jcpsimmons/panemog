@@ -240,7 +240,7 @@ def cmd_fork_pane(args: argparse.Namespace, *, panemog_bin: str, balance_fn: Any
     """``mog _fork-pane``: halve ``--source-pane`` and open a pane resuming ``--resume``."""
     from panemog.adder import _count_active_tiled_panes
     from panemog.config import format_pane_title, get_agent_config, load_config
-    from panemog.zellij import focus_pane_id, list_panes, new_pane
+    from panemog.zellij import focus_pane_id, list_panes, new_pane, pane_display_title
 
     cfg = load_config(getattr(args, "config", None))
     if getattr(args, "transcript", None) and not args.source_pane:
@@ -268,7 +268,12 @@ def cmd_fork_pane(args: argparse.Namespace, *, panemog_bin: str, balance_fn: Any
     if getattr(args, "config", None):
         cmd += ["--config", str(args.config)]
     label = str(get_agent_config(cfg, agent).get("label") or agent)
-    name = format_pane_title(cfg, agent, "idle", title or f"{label} · {slot}")
+    name = format_pane_title(
+        cfg,
+        agent,
+        "idle",
+        pane_display_title(cfg, session, "", agent, title or f"{label} · {slot}", slot=slot),
+    )
 
     norm_src = normalize_pane_id(args.source_pane)
     src_term_id = _term_pane_id(args.source_pane)

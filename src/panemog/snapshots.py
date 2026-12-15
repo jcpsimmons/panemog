@@ -26,7 +26,13 @@ from panemog.state import (
     normalize_pane_id,
     state_dir,
 )
-from panemog.zellij import check_zellij, delete_session, list_panes, list_sessions
+from panemog.zellij import (
+    check_zellij,
+    delete_session,
+    list_panes,
+    list_sessions,
+    pane_display_title,
+)
 
 MAX_SNAPSHOTS = 10
 DEFAULT_CHECKPOINT_INTERVAL = 60.0
@@ -669,6 +675,7 @@ def build_restore_kdl(
     grid = cfg.get("grid", {})
     compact_bar = bool(grid.get("compact_bar", True))
     frame_style = str(grid.get("frame_style", "full"))
+    snapshot_session = str(snapshot.get("session") or "") or None
 
     lines: list[str] = ["layout {"]
     if compact_bar:
@@ -695,7 +702,14 @@ def build_restore_kdl(
                 cfg,
                 agent_name,
                 title_status,
-                saved_title or f"{label} · {slot}",
+                pane_display_title(
+                    cfg,
+                    snapshot_session,
+                    "",
+                    agent_name,
+                    saved_title or f"{label} · {slot}",
+                    slot=slot,
+                ),
             )
             pane_cwd = os.path.expanduser(str(pane.get("cwd") or os.getcwd()))
 

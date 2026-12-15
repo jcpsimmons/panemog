@@ -21,8 +21,7 @@ from panemog.clone_swap import (
     _parse_pane_command_details,
     resolve_source_pane,
 )
-from panemog.config import format_pane_title, load_config
-from panemog.gitinfo import pane_title_with_git
+from panemog.config import load_config
 from panemog.mouse_clear import (
     _parse_bool_flag,
     _parse_wh,
@@ -44,6 +43,7 @@ from panemog.state import (
 from panemog.timing import is_stalled
 from panemog.zellij import (
     focus_pane_id,
+    format_resting_pane_title,
     list_panes,
     list_tabs,
     new_pane,
@@ -267,13 +267,16 @@ def _clear_done_attention(
         pass
 
     try:
-        display_title = pane_title_with_git(cfg, raw_title, cwd) if cwd else raw_title
-        resting = format_pane_title(
+        resting = format_resting_pane_title(
             cfg,
+            session,
+            term_id,
             agent,
             status,
-            display_title,
+            raw_title,
             stalled=is_stalled(cfg, updated),
+            cwd=cwd,
+            slot=updated.get("slot"),
         )
         _call_zellij("rename_pane", rename_pane, _ORIG_RENAME_PANE, session, term_id, resting)
     except RuntimeError:

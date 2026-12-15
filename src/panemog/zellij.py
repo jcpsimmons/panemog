@@ -619,6 +619,83 @@ def override_layout(
         return False, str(exc)
 
 
+def pane_redaction(
+    session: str | None,
+    pane_id: str,
+    slot: int | str | None = None,
+) -> tuple[bool, int | str | None]:
+    """Return ``(redacted, slot)`` for a pane header, re-reading stream privacy state.
+
+    When redacted and ``slot`` is None, the slot comes from saved pane state, falling
+    back to ``pane_id``. A failed redaction read counts as not redacted.
+    """
+    redacted = False
+    try:
+        from panemog.redact import is_redacted
+
+        redacted = is_redacted(session)
+    except Exception:
+        redacted = False
+    effective_slot: int | str | None = slot
+    if effective_slot is None and redacted and session:
+        try:
+            from panemog.state import load_pane_state
+
+            norm_id = normalize_pane_id(pane_id)
+            st = (
+                load_pane_state(session, pane_id)
+                or (load_pane_state(session, norm_id) if norm_id else {})
+            )
+            if st.get("slot") is not None:
+                effective_slot = st["slot"]
+        except Exception:
+            effective_slot = None
+    if effective_slot is None:
+        effective_slot = pane_id
+    return redacted, effective_slot
+
+
+def pane_display_title(
+    cfg: dict[str, Any],
+    session: str | None,
+    pane_id: str,
+    agent_name: str,
+    task_title: str,
+    *,
+    cwd: str = "",
+    slot: int | str | None = None,
+) -> str:
+    """Return the task text for a pane header: masked under stream privacy, else with git badge."""
+    redacted, effective_slot = pane_redaction(session, pane_id, slot)
+    if redacted:
+        from panemog.redact import redact_title
+
+        return redact_title(task_title, slot=effective_slot, agent=agent_name)
+    return pane_title_with_git(cfg, task_title, cwd) if cwd else task_title
+
+
+def format_resting_pane_title(
+    cfg: dict[str, Any],
+    session: str | None,
+    pane_id: str,
+    agent_name: str,
+    status: str,
+    task_title: str,
+    *,
+    stalled: bool = False,
+    cwd: str = "",
+    slot: int | str | None = None,
+) -> str:
+    """Format a pane's resting header, honoring stream privacy (``mog redact``)."""
+    return format_pane_title(
+        cfg,
+        agent_name,
+        status,
+        pane_display_title(cfg, session, pane_id, agent_name, task_title, cwd=cwd, slot=slot),
+        stalled=stalled,
+    )
+
+
 def apply_pane_appearance(
     cfg: dict[str, Any],
     session: str | None,
@@ -635,42 +712,16 @@ def apply_pane_appearance(
     """Update both the Zellij pane title and optional color tint for the given pane."""
     if not pane_id:
         return
-    redacted = False
-    try:
-        from panemog.redact import is_redacted
-
-        redacted = is_redacted(session)
-    except Exception:
-        redacted = False
-    effective_slot: int | str | None = slot
-    if effective_slot is None and redacted and session:
-        try:
-            from panemog.state import load_pane_state, normalize_pane_id
-
-            norm_id = normalize_pane_id(pane_id)
-            st = (
-                load_pane_state(session, pane_id)
-                or (load_pane_state(session, norm_id) if norm_id else {})
-            )
-            if st.get("slot") is not None:
-                effective_slot = st["slot"]
-        except Exception:
-            effective_slot = None
-    if effective_slot is None:
-        effective_slot = pane_id
-    effective_title = (
-        task_title
-        if redacted
-        else (pane_title_with_git(cfg, task_title, cwd) if cwd else task_title)
-    )
-    formatted = format_pane_title(
+    formatted = format_resting_pane_title(
         cfg,
+        session,
+        pane_id,
         agent_name,
         status,
-        effective_title,
+        task_title,
         stalled=stalled,
-        redacted=redacted,
-        slot=effective_slot,
+        cwd=cwd,
+        slot=slot,
     )
     rename_pane(session, pane_id, formatted)
 

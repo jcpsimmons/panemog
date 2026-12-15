@@ -29,6 +29,7 @@ from panemog.zellij import (
     list_panes,
     list_tabs,
     new_pane,
+    pane_display_title,
     rename_pane,
 )
 
@@ -297,7 +298,12 @@ def spawn_worktree_pane(
     repo_root = _resolve_main_repo_root(repo_root)
 
     slot = _count_active_tiled_panes(session) + 1
-    pane_name = format_pane_title(cfg, agent_name, "fresh", clean_branch)
+    pane_name = format_pane_title(
+        cfg,
+        agent_name,
+        "fresh",
+        pane_display_title(cfg, session, "", agent_name, clean_branch, slot=slot),
+    )
 
     if dry_run:
         wt_path = target_worktree_path(repo_root, clean_branch, base_dir=base_dir)

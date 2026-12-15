@@ -32,6 +32,7 @@ from panemog.zellij import (
     list_panes,
     list_sessions,
     list_tabs,
+    pane_display_title,
 )
 
 __all__ = [
@@ -488,7 +489,12 @@ def render_template_kdl(
             agent_cfg = get_agent_config(cfg, agent_name)
             label = str(agent_cfg.get("label") or agent_name)
             task_title = pane_spec["title"] or f"{label} · {slot}"
-            pane_title = format_pane_title(cfg, agent_name, "", task_title)
+            pane_title = format_pane_title(
+                cfg,
+                agent_name,
+                "",
+                pane_display_title(cfg, session_name, "", agent_name, task_title, slot=slot),
+            )
             arg_parts = _build_pane_args(agent_name, slot, pane_cwd, frame_style)
 
             lines.append(

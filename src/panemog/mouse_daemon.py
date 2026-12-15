@@ -23,8 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from panemog.attention import apply_attention_visual
-from panemog.config import format_pane_title, load_config
-from panemog.gitinfo import pane_title_with_git
+from panemog.config import load_config
 from panemog.mouse_clear import (
     _CGPoint,
     _query_macos_cg,
@@ -49,6 +48,7 @@ from panemog.timing import is_stalled
 from panemog.zellij import (
     dump_screen,
     focus_pane_id,
+    format_resting_pane_title,
     focused_client_pane_id,
     list_panes,
     list_sessions,
@@ -1098,9 +1098,9 @@ def _acknowledge_pane_click(session: str, pane_id: str, cfg: dict[str, Any]) -> 
         agent_name=agent,
         status=status,
     )
-    display_title = pane_title_with_git(cfg, title, cwd)
-    resting = format_pane_title(
-        cfg, agent, status, display_title, stalled=is_stalled(cfg, st)
+    resting = format_resting_pane_title(
+        cfg, session, pane_id, agent, status, title,
+        stalled=is_stalled(cfg, st), cwd=cwd, slot=st.get("slot"),
     )
     rename_pane(session, pane_id, resting)
     try:
