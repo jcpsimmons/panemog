@@ -337,6 +337,40 @@ def discover_environment(
     }
 
 
+def recommended_rows_for_config(
+    cfg: dict[str, Any],
+    *,
+    which_fn: Callable[[str], str | None] | None = None,
+) -> tuple[list[list[str]], list[str]]:
+    """Return ``(rows, installed_agents)`` for first launch, honoring custom agent commands."""
+    which = which_fn or shutil.which
+    env = discover_environment(cfg, which_fn=which)
+    installed: list[str] = list(env["installed_agents"])
+    for name in _GRID_AGENT_ORDER:
+        if name == "agent" or name in installed:
+            continue
+        if _is_agent_installed(name, cfg, which):
+            installed.append(name)
+    installed.sort(key=_GRID_AGENT_ORDER.index)
+    return recommend_grid_rows(installed), installed
+
+
+def missing_grid_agents(
+    rows: Sequence[Sequence[str]],
+    cfg: dict[str, Any],
+    *,
+    which_fn: Callable[[str], str | None] | None = None,
+) -> list[str]:
+    """Return distinct agent names in ``rows`` whose command is not on PATH, in grid order."""
+    which = which_fn or shutil.which
+    missing: list[str] = []
+    for row in rows:
+        for name in row:
+            if name not in missing and not _is_agent_installed(name, cfg, which):
+                missing.append(name)
+    return missing
+
+
 def _agent_binary_candidates(
     agent_name: str,
     cfg: dict[str, Any] | None = None,

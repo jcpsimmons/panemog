@@ -179,6 +179,10 @@ class SplashTests(unittest.TestCase):
                 mock.patch("panemog.cli.should_play_splash", return_value=True) as mock_should,
                 mock.patch("panemog.cli.play_splash") as mock_play,
                 mock.patch("panemog.cli.ensure_mouse_daemon"),
+                mock.patch(
+                    "panemog.onboard.recommended_rows_for_config",
+                    return_value=([["claude"]], ["claude"]),
+                ),
                 mock.patch("os.execvp"),
             ):
                 main(["--config", "/nonexistent.toml"])
@@ -194,6 +198,10 @@ class SplashTests(unittest.TestCase):
                 mock.patch("panemog.cli.should_play_splash", return_value=False) as mock_should_re,
                 mock.patch("panemog.cli.play_splash") as mock_play_re,
                 mock.patch("panemog.cli.ensure_mouse_daemon"),
+                mock.patch(
+                    "panemog.onboard.recommended_rows_for_config",
+                    return_value=([["claude"]], ["claude"]),
+                ),
                 mock.patch("os.execvp"),
             ):
                 main(["--no-splash", "--config", "/nonexistent.toml"])

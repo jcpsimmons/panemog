@@ -12,6 +12,19 @@ from panemog.gitinfo import pane_title_with_git
 from panemog.state import log, normalize_pane_id
 
 
+class ZellijMissingError(RuntimeError):
+    """Raised when the zellij binary is not on PATH (the CLI prints an install hint)."""
+
+
+def zellij_install_hint() -> str:
+    """Return the one-line install hint for the current platform."""
+    import sys
+
+    if sys.platform == "darwin":
+        return "Install it with: brew install zellij (or see https://zellij.dev)"
+    return "Install it from https://zellij.dev"
+
+
 def find_zellij() -> str | None:
     """Locate the zellij binary on PATH."""
     import shutil
@@ -23,7 +36,7 @@ def check_zellij() -> tuple[str, str]:
     """Return (binary_path, version_string) or raise RuntimeError if missing."""
     binary = find_zellij()
     if not binary:
-        raise RuntimeError(
+        raise ZellijMissingError(
             "zellij binary not found on PATH. Install Zellij (https://zellij.dev) first."
         )
     res = subprocess.run(
@@ -36,7 +49,7 @@ def check_zellij() -> tuple[str, str]:
 def _base_cmd(session: str | None) -> list[str]:
     binary = find_zellij()
     if not binary:
-        raise RuntimeError("zellij binary not found")
+        raise ZellijMissingError("zellij binary not found")
     cmd = [binary]
     if session:
         cmd.extend(["--session", session])

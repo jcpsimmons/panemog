@@ -812,8 +812,8 @@ def load_mouse_flags(
     """Return effective ``(hover_focus, wispr_auto_enter)`` from config + runtime flags."""
     effective_cfg = cfg if cfg is not None else load_config()
     mouse_cfg = effective_cfg.get("mouse", {}) if isinstance(effective_cfg, dict) else {}
-    hover_focus = bool(mouse_cfg.get("hover_focus", True))
-    wispr_auto_enter = bool(mouse_cfg.get("wispr_auto_enter", True))
+    hover_focus = bool(mouse_cfg.get("hover_focus", False))
+    wispr_auto_enter = bool(mouse_cfg.get("wispr_auto_enter", False))
 
     flags_path = mouse_flags_path(session)
     if flags_path.is_file():
@@ -1177,8 +1177,8 @@ def run_mouse_daemon(
     consecutive_session_misses = 0
     prev_left_down = False
     last_left_clicks = get_left_click_count()
-    hover_focus = bool(mouse_cfg.get("hover_focus", True))
-    wispr_auto_enter = bool(mouse_cfg.get("wispr_auto_enter", True))
+    hover_focus = bool(mouse_cfg.get("hover_focus", False))
+    wispr_auto_enter = bool(mouse_cfg.get("wispr_auto_enter", False))
     eye_focus_active = False
 
     iterations = 0
