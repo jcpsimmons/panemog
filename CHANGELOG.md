@@ -4,7 +4,12 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 
 ## [Unreleased]
 
+### Upgrade note
+- **Hover focus and Wispr auto-Enter are now off by default.** If you relied on them and your config has no `[mouse]` section, run `mog mouse on` (saved per session name) or set `hover_focus = true` and `wispr_auto_enter = true` under `[mouse]` in `~/.config/panemog/config.toml`. Configs that already set either key are unchanged. `middle_click_zoom` and `shift_right_click_clone` are WezTerm bindings from `mog setup-wezterm` and do not depend on these flags.
+
 ### Changed
+- **Opt-in mouse automation:** `mouse.hover_focus` and `mouse.wispr_auto_enter` default to `false` (in the built-in defaults, the `mog init` template and the daemon fallbacks). `mog mouse on` turns both on for the current session and starts the daemon; `mog doctor` reports the off default as fine.
+- **First launch matches what you have installed:** With no `grid.rows` in your config and no `--agents`, `--preset` or `--template`, `mog` builds the grid from the agents on your PATH (honoring custom `[agents.X].command`) instead of always using 3 agy + 3 claude. `mog init` writes a config tailored the same way and prints what it detected. Explicit rows are launched as written, with a short stderr note naming any missing agent and how to fix it.
 - **Eye gaze now runs on UniGaze (`mog eye`):** The L2CS-Net (Gaze360) model and the Apple Vision fallback are replaced by UniGaze-B, a MAE-pretrained ViT (WACV 2026). It runs on ETH-XGaze-normalized face crops, maps the 3D gaze ray onto the physical screen plane, and starts on CPU (~25 ms/frame) before switching to a cached CoreML GPU session. `--model unigaze_l16|unigaze_h14` selects the larger variants.
 - **Download on first use:** Nothing ships in the package. The first `mog eye on|focus` (or `mog eye setup`) shows the size and the non-commercial MG-NC-RAI-2.0 licence for the weights, asks before downloading, and installs with a progress bar and ETA. Weights come from Hugging Face pinned to a commit and SHA-256, are resumable, and are converted to ONNX locally. Non-interactive callers get a clear error instead of a silent download.
 - **Calibrate first:** Turning eye gaze on while uncalibrated opens the smooth-pursuit calibration automatically (`--no-calibrate` skips it). Calibration now opens with an explanation screen and a 3-2-1 countdown before the dot moves.
@@ -13,6 +18,8 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - Brief app switches no longer restart the eye tracker; it stops only after two minutes in the background.
 
 ### Fixed
+- `mog` with no supported agent installed now stops with a short message and exit code 1 instead of opening six dead panes (`--dry-run` still prints the layout).
+- A missing Zellij now prints a two-line install hint (`brew install zellij` on macOS, https://zellij.dev elsewhere) and exits 1 instead of a Python traceback.
 - Hooks run faster: about 31 ms per agent event instead of 41 ms, from skipping argparse and loading rarely used modules only when needed.
 - The startup splash keeps "welcome to panemog. i love you." on screen when a randomly picked pony is taller than the terminal.
 - agy `/fork` no longer opens a duplicate pane when the fork fails. agy reads any text after `/fork` as a target project ID, so `/fork <prompt>` fails and the pane stays on the original conversation. panemog now checks agy's own log for the fork result before opening a pane.

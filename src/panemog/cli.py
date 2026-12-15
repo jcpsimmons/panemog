@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import os
 import shlex
@@ -21,9 +22,11 @@ from panemog.agent_context import (
 )
 from panemog.codex_hooks import install_codex_hooks, uninstall_codex_hooks
 from panemog.config import (
+    DEFAULT_CONFIG,
     DEFAULT_CONFIG_TOML,
     config_path,
     get_agent_config,
+    grid_rows_explicit,
     load_config,
     parse_agents_spec,
 )
@@ -71,6 +74,7 @@ from panemog.timing import (
 )
 from panemog.watcher import apply_fresh_state, ensure_agy_watcher, sync_agy_clears
 from panemog.zellij import (
+    ZellijMissingError,
     apply_pane_appearance,
     check_zellij,
     close_pane,
@@ -85,6 +89,7 @@ from panemog.zellij import (
     rename_pane,
     set_pane_color,
     set_pane_frame_style,
+    zellij_install_hint,
 )
 
 
@@ -110,9 +115,21 @@ def _cmd_init(args: argparse.Namespace) -> int:
     if target.exists() and not args.force:
         print(f"Config already exists: {target} (use --force to overwrite)")
         return 0
+    from panemog.onboard import recommended_rows_for_config, render_config_toml
+
+    rows, installed = recommended_rows_for_config(copy.deepcopy(DEFAULT_CONFIG))
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(DEFAULT_CONFIG_TOML, encoding="utf-8")
-    print(f"Wrote {target}")
+    if installed:
+        target.write_text(render_config_toml(rows), encoding="utf-8")
+        grid = " / ".join(" ".join(row) for row in rows)
+        note = f"detected {', '.join(installed)}; grid rows: {grid}"
+    else:
+        target.write_text(DEFAULT_CONFIG_TOML, encoding="utf-8")
+        note = (
+            "no supported agent found on PATH; wrote the default agy + claude grid "
+            "(install one, then edit grid.rows or run `mog --agents claude:4`)"
+        )
+    print(f"Wrote {target} ({note})")
     return 0
 
 
@@ -769,6 +786,28 @@ def _next_available_session_name(base: str, existing: dict[str, bool]) -> str:
     return f"{base}-{idx}"
 
 
+_NO_AGENTS_MESSAGE = (
+    "No supported coding agent found on PATH (looked for claude, agy, codex, grok, opencode, cursor-agent).\n"
+    "Install one (e.g. `npm i -g @anthropic-ai/claude-code`), then run `mog` again, "
+    "or run `mog onboard` for guided setup."
+)
+
+
+def _warn_missing_agents(cfg: dict[str, Any]) -> None:
+    """Note on stderr which configured agents are missing; the grid still launches as configured."""
+    from panemog.onboard import missing_grid_agents
+
+    missing = missing_grid_agents(cfg["grid"]["rows"], cfg)
+    if not missing:
+        return
+    names = ", ".join(repr(name) for name in missing)
+    print(
+        f"Note: {names} not found on PATH; those panes will exit immediately. "
+        "Launch only what you have with `mog --agents claude:4`, or edit grid.rows in your config.",
+        file=sys.stderr,
+    )
+
+
 def _cmd_launch(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     template_name = getattr(args, "template", None)
@@ -798,6 +837,15 @@ def _cmd_launch(args: argparse.Namespace) -> int:
             print(f"Preset {preset_name!r} not found.", file=sys.stderr)
             return 1
 
+    auto_rows = not (args.agents or preset_name or grid_rows_explicit(args.config))
+    installed_agents: list[str] = []
+    if auto_rows:
+        from panemog.onboard import recommended_rows_for_config
+
+        rows, installed_agents = recommended_rows_for_config(cfg)
+        if installed_agents:
+            cfg["grid"]["rows"] = rows
+
     if args.agents:
         cfg["grid"]["rows"] = parse_agents_spec(args.agents, cols=args.cols)
     elif args.cols:
@@ -816,6 +864,8 @@ def _cmd_launch(args: argparse.Namespace) -> int:
     kdl = generate_layout_kdl(cfg, panemog_bin=panemog_bin, cwd=args.cwd, slot_cwds=slot_cwds)
 
     if args.dry_run:
+        if auto_rows and not installed_agents:
+            print(_NO_AGENTS_MESSAGE, file=sys.stderr)
         sys.stdout.write(kdl)
         return 0
 
@@ -831,6 +881,12 @@ def _cmd_launch(args: argparse.Namespace) -> int:
     if getattr(args, "new", False):
         session = _next_available_session_name(session, existing)
     is_new_session = (session not in existing) or bool(existing[session]) or bool(args.fresh)
+    if is_new_session:
+        if auto_rows and not installed_agents:
+            print(_NO_AGENTS_MESSAGE, file=sys.stderr)
+            return 1
+        if not auto_rows:
+            _warn_missing_agents(cfg)
     if should_play_splash(
         cfg,
         is_new_session=is_new_session,
@@ -961,6 +1017,15 @@ def _cmd_fun(rest: list[str]) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except ZellijMissingError:
+        print("Error: zellij not found on PATH.", file=sys.stderr)
+        print(zellij_install_hint(), file=sys.stderr)
+        return 1
+
+
+def _main(argv: list[str] | None = None) -> int:
     raw = list(sys.argv[1:] if argv is None else argv)
     from panemog.entry import fast_path as _fast_path
 

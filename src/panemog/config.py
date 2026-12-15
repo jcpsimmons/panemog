@@ -98,9 +98,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "arcade_initials": "",
     },
     "mouse": {
-        "hover_focus": True,
+        "hover_focus": False,
         "hover_dwell_ms": 120,
-        "wispr_auto_enter": True,
+        "wispr_auto_enter": False,
         "wispr_enter_delay_ms": 200,
         "wispr_app_bundle": "com.github.wez.wezterm",
         "wispr_db_path": "~/Library/Application Support/Wispr Flow/flow.sqlite",
@@ -265,9 +265,9 @@ vibe_threshold = 4            # working panes count required to swell vibe chill
 arcade_initials = ""          # 3-char initials for `mog scores` leaderboard (auto-derived if blank)
 
 [mouse]
-hover_focus = true            # focus hovered agent pane after dwell on macOS WezTerm
+hover_focus = false           # opt-in: focus hovered agent pane after dwell on macOS WezTerm (`mog mouse on`)
 hover_dwell_ms = 120          # milliseconds cursor must rest on a pane before focusing
-wispr_auto_enter = true       # press Enter automatically after Wispr Flow pastes into an agent pane
+wispr_auto_enter = false      # opt-in: press Enter automatically after Wispr Flow pastes into an agent pane (`mog mouse on`)
 wispr_enter_delay_ms = 200    # settle delay in ms before confirming pasted text and sending Enter
 wispr_app_bundle = "com.github.wez.wezterm"
 wispr_db_path = "~/Library/Application Support/Wispr Flow/flow.sqlite"
@@ -365,6 +365,20 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     with cfg_file.open("rb") as f:
         user_cfg = tomllib.load(f)
     return _deep_merge(DEFAULT_CONFIG, user_cfg)
+
+
+def grid_rows_explicit(path: str | Path | None = None) -> bool:
+    """Return True when the user's config file sets ``grid.rows`` explicitly."""
+    cfg_file = config_path(path)
+    if not cfg_file.is_file():
+        return False
+    try:
+        with cfg_file.open("rb") as f:
+            user_cfg = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+    grid = user_cfg.get("grid")
+    return isinstance(grid, dict) and "rows" in grid
 
 
 def get_agent_config(cfg: dict[str, Any], agent_name: str) -> dict[str, Any]:

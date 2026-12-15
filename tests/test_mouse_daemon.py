@@ -74,9 +74,9 @@ def _create_wispr_db(db_path: Path, rows: list[tuple] | None = None) -> sqlite3.
 class MouseConfigTests(unittest.TestCase):
     def test_mouse_defaults_and_toml_merge(self) -> None:
         expected = {
-            "hover_focus": True,
+            "hover_focus": False,
             "hover_dwell_ms": 120,
-            "wispr_auto_enter": True,
+            "wispr_auto_enter": False,
             "wispr_enter_delay_ms": 200,
             "wispr_app_bundle": DEFAULT_WISPR_APP_BUNDLE,
             "wispr_db_path": DEFAULT_WISPR_DB_PATH,
@@ -91,13 +91,13 @@ class MouseConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg_path = Path(tmp) / "config.toml"
             cfg_path.write_text(
-                '[mouse]\nhover_dwell_ms = 95\nwispr_auto_enter = false\n',
+                '[mouse]\nhover_dwell_ms = 95\nwispr_auto_enter = true\n',
                 encoding="utf-8",
             )
             cfg = load_config(cfg_path)
         self.assertEqual(cfg["mouse"]["hover_dwell_ms"], 95)
-        self.assertFalse(cfg["mouse"]["wispr_auto_enter"])
-        self.assertTrue(cfg["mouse"]["hover_focus"])
+        self.assertTrue(cfg["mouse"]["wispr_auto_enter"])
+        self.assertFalse(cfg["mouse"]["hover_focus"])
         self.assertEqual(cfg["mouse"]["wispr_enter_delay_ms"], 200)
         self.assertEqual(cfg["mouse"]["wispr_app_bundle"], "com.github.wez.wezterm")
 
@@ -491,6 +491,9 @@ class DaemonFlagsLifecycleAndCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {"PANEMOG_STATE_DIR": tmp}, clear=False):
                 cfg = load_config(Path(tmp) / "missing.toml")
+                self.assertEqual(load_mouse_flags("sess-a", cfg), (False, False))
+                cfg["mouse"]["hover_focus"] = True
+                cfg["mouse"]["wispr_auto_enter"] = True
                 self.assertEqual(load_mouse_flags("sess-a", cfg), (True, True))
 
                 save_mouse_flags("sess-a", hover_focus=False, cfg=cfg)
@@ -556,6 +559,8 @@ class DaemonFlagsLifecycleAndCliTests(unittest.TestCase):
             conn = _create_wispr_db(db_path)
             try:
                 cfg = load_config(Path(tmp) / "missing.toml")
+                cfg["mouse"]["hover_focus"] = True
+                cfg["mouse"]["wispr_auto_enter"] = True
                 cfg["mouse"]["wispr_db_path"] = str(db_path)
                 cfg["mouse"]["hover_dwell_ms"] = 0
 
@@ -658,7 +663,10 @@ class DaemonFlagsLifecycleAndCliTests(unittest.TestCase):
 
     def test_cli_mouse_commands_and_doctor_check(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            cfg_file = Path(tmp) / "missing.toml"
+            cfg_file = Path(tmp) / "mouse-on.toml"
+            cfg_file.write_text(
+                "[mouse]\nhover_focus = true\nwispr_auto_enter = true\n", encoding="utf-8"
+            )
             env = {"PANEMOG_STATE_DIR": tmp}
             with ExitStack() as stack:
                 stack.enter_context(mock.patch.dict(os.environ, env, clear=False))
@@ -761,6 +769,10 @@ class DaemonFlagsLifecycleAndCliTests(unittest.TestCase):
                     mock.patch("panemog.cli.list_sessions", side_effect=[[], [("work", False)]]),
                     mock.patch("panemog.cli.should_play_splash", return_value=False),
                     mock.patch("panemog.cli.ensure_mouse_daemon") as mock_launch_mouse,
+                    mock.patch(
+                        "panemog.onboard.recommended_rows_for_config",
+                        return_value=([["claude"]], ["claude"]),
+                    ),
                     mock.patch("os.execvp"),
                 ):
                     main(["launch", "-s", "work", "--no-splash", "--config", str(cfg_file)])
@@ -827,6 +839,7 @@ class DaemonFlagsLifecycleAndCliTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             cfg = load_config(Path(tmp) / "missing.toml")
+            cfg["mouse"]["hover_focus"] = True
             cfg["mouse"]["wispr_auto_enter"] = False
             cfg["mouse"]["hover_dwell_ms"] = 120
             panes = [
@@ -888,7 +901,7 @@ class DaemonFlagsLifecycleAndCliTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             cfg_file = Path(tmp) / "c.toml"
-            cfg_file.write_text("[grid]\n", encoding="utf-8")
+            cfg_file.write_text('[grid]\nrows = [["claude"]]\n', encoding="utf-8")
             with (
                 mock.patch.dict(
                     os.environ,
@@ -966,6 +979,7 @@ class FocusDisambiguationAndHoverDedupTests(unittest.TestCase):
     def test_run_mouse_daemon_hover_tick_fires_once_per_pane_switch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cfg = load_config(Path(tmp) / "missing.toml")
+            cfg["mouse"]["hover_focus"] = True
             cfg["mouse"]["wispr_auto_enter"] = False
             cfg["mouse"]["hover_dwell_ms"] = 0
             cfg["sound"]["enabled"] = True
@@ -1084,6 +1098,8 @@ class FocusDisambiguationAndHoverDedupTests(unittest.TestCase):
             conn = _create_wispr_db(db_path)
             try:
                 cfg = load_config(Path(tmp) / "missing.toml")
+                cfg["mouse"]["hover_focus"] = True
+                cfg["mouse"]["wispr_auto_enter"] = True
                 cfg["mouse"]["wispr_db_path"] = str(db_path)
                 cfg["mouse"]["hover_dwell_ms"] = 0
 
