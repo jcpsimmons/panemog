@@ -110,6 +110,9 @@ def check_ponysay_bundle() -> tuple[str, str]:
     return "bundled", f"bundled, {len(names)} ponies"
 
 
+_FIT_ATTEMPTS = 12
+
+
 def _capture_ponysay(
     message: str = PONYSAY_MESSAGE,
     *,
@@ -119,16 +122,25 @@ def _capture_ponysay(
     pony: str | None = None,
     rng: random.Random | None = None,
 ) -> list[str]:
-    try:
-        raw = ponysay.render(message, pony=pony, color=use_color, rng=rng)
-    except (OSError, ValueError) as exc:
-        raise RuntimeError(f"ponysay render failed: {exc}") from exc
-
-    trimmed = [_trim_ansi_trailing_spaces(ln) for ln in raw.splitlines()]
-    while trimmed and not _strip_ansi(trimmed[0]).strip():
-        trimmed.pop(0)
-    while trimmed and not _strip_ansi(trimmed[-1]).strip():
-        trimmed.pop()
+    # A random pony taller than the terminal would get clipped, and the
+    # balloon (often below the pony) with it. Re-draw a few times for one that
+    # fits; otherwise keep the shortest draw.
+    attempts = 1 if pony is not None or not max_rows or max_rows <= 0 else _FIT_ATTEMPTS
+    trimmed: list[str] = []
+    for _ in range(attempts):
+        try:
+            raw = ponysay.render(message, pony=pony, color=use_color, rng=rng)
+        except (OSError, ValueError) as exc:
+            raise RuntimeError(f"ponysay render failed: {exc}") from exc
+        lines = [_trim_ansi_trailing_spaces(ln) for ln in raw.splitlines()]
+        while lines and not _strip_ansi(lines[0]).strip():
+            lines.pop(0)
+        while lines and not _strip_ansi(lines[-1]).strip():
+            lines.pop()
+        if lines and (not trimmed or len(lines) < len(trimmed)):
+            trimmed = lines
+        if trimmed and (not max_rows or max_rows <= 0 or len(trimmed) <= max_rows):
+            break
     if not trimmed:
         raise RuntimeError("ponysay produced empty output")
 
@@ -143,7 +155,14 @@ def _capture_ponysay(
         trimmed = [_trim_ansi_leading_spaces(ln, min_indent) for ln in trimmed]
 
     if max_rows is not None and max_rows > 0 and len(trimmed) > max_rows:
-        trimmed = trimmed[:max_rows]
+        # Keep the message visible: slide the window to the balloon if the
+        # top max_rows lines would cut it off.
+        start = 0
+        needle = message.split()[0] if message.split() else ""
+        hits = [i for i, ln in enumerate(trimmed) if needle and needle in _strip_ansi(ln)]
+        if hits and hits[-1] >= max_rows:
+            start = min(len(trimmed) - max_rows, max(0, hits[0] - 2))
+        trimmed = trimmed[start : start + max_rows]
 
     out: list[str] = []
     for ln in trimmed:

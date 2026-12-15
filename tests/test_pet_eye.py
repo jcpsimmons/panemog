@@ -652,6 +652,7 @@ class TestPetEyeCLI(unittest.TestCase):
                     mock.patch("panemog.eye.ensure_eye_daemon", return_value=False),
                     mock.patch("panemog.eye.ensure_pet_daemon", return_value=False),
                     mock.patch("panemog.eye.list_cameras", return_value=[{"name": "Studio Display Camera", "default": True, "device_type": "built_in", "id": "cam1"}]),
+                    mock.patch("panemog.eye.sota_runtime_status", return_value={"ready": True}),
                 ):
                     out = io.StringIO()
                     with redirect_stdout(out):
