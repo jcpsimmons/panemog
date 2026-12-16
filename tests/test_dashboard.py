@@ -61,6 +61,51 @@ class DashboardUnitTests(unittest.TestCase):
     def setUp(self) -> None:
         self.cfg = load_config(Path("/nonexistent/panemog-config.toml"))
 
+    def test_shared_checkout_marks_live_agents_and_masks_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / ".git/HEAD").write_text("ref: refs/heads/master")
+            (root / "sub").mkdir()
+            states = [
+                {"pane_id": str(pid), "agent": "codex", "cwd": str(path)}
+                for pid, path in [(7, root), (9, root / "sub"), (11, root)]
+            ]
+            with (
+                mock.patch("panemog.dashboard.list_panes", return_value=[
+                    {"id": 7}, {"id": 9}, {"id": 11, "is_suppressed": True},
+                ]),
+                mock.patch("panemog.dashboard.list_pane_states", return_value=states),
+            ):
+                rows = collect_dashboard_rows("demo", self.cfg, redacted=True)
+            self.assertEqual(rows[0]["shared_with"], ["9"])
+            self.assertEqual(rows[1]["shared_with"], ["7"])
+            self.assertNotIn(tmp, str(rows))
+            lines = render_dashboard_lines("demo", rows, width=60, redacted=True)
+            self.assertIn("1!", lines[2])
+            self.assertIn("Shared checkout with #2", lines[-1])
+
+    def test_worktree_requires_confirmation_on_same_idle_pane(self) -> None:
+        from panemog.dashboard import _curses_loop
+
+        original = {"pane_id": "3", "agent": "agy", "status": "idle", "shared_with": ["6"]}
+        for keys, change, expected in [
+            ("wyq", {}, 1), ("wnq", {}, 0), ("wyq", {"status": "working"}, 0),
+            ("wyq", {"pane_id": "4"}, 0), ("wyq", {"shared_with": []}, 0),
+        ]:
+            screen = _FakeStdscr(list(map(ord, keys)))
+            isolate = mock.Mock(return_value="ok")
+            with (
+                self.subTest(keys=keys, change=change),
+                mock.patch("panemog.dashboard.curses.curs_set"),
+                mock.patch("panemog.dashboard.stream_redacted", return_value=False),
+                mock.patch("panemog.dashboard.collect_dashboard_rows",
+                           side_effect=[[original], [original | change], [original]]),
+            ):
+                _curses_loop(screen, "demo", self.cfg, interval=1, keep_open=False,
+                             actions={"isolate": isolate})
+                self.assertEqual(isolate.call_count, expected)
+
     def test_format_age(self) -> None:
         self.assertEqual(_format_age(None), "-")
         self.assertEqual(_format_age(-5), "-")

@@ -426,7 +426,7 @@ def _build_inbox_layout(
         body_lines.append(_truncate_display(f"  {_EMPTY_MESSAGE}", width))
         body_lines.append("")
     else:
-        sel_idx = max(0, min(selected, len(items) - 1))
+        sel_idx = min(selected, len(items) - 1)
         for idx, item in enumerate(items):
             body_lines.append("")
             card_start = len(body_lines)
@@ -534,7 +534,7 @@ def _draw_curses_frame(
 
     selected_header_idx = (
         card_spans[max(0, min(selected, len(card_spans) - 1))][0]
-        if items and card_spans
+        if items and card_spans and selected >= 0
         else -1
     )
 
@@ -604,17 +604,22 @@ def _curses_loop(
 
     while True:
         if need_refresh:
+            # Never let a reordered row inherit another pane's reply keys.
+            pane_id = items[selected]["pane_id"] if items and selected >= 0 else None
             items = collect_inbox_items(
                 session,
                 cfg,
                 include_idle=include_idle,
                 dump_fn=dump_fn,
             )
+            if pane_id is not None:
+                selected = next(
+                    (i for i, item in enumerate(items) if item["pane_id"] == pane_id),
+                    -1,
+                )
+                if selected == -1:
+                    status_msg = "Pane left the inbox. Select another with j/k."
             need_refresh = False
-        if items:
-            selected = max(0, min(selected, len(items) - 1))
-        else:
-            selected = 0
 
         scroll_top = _draw_curses_frame(
             stdscr,
@@ -649,7 +654,7 @@ def _curses_loop(
                 term_id = str(target.get("term_id") or f"terminal_{target['pane_id']}")
                 focus_pane_id(session, term_id)
                 return 0
-            status_msg = "No pane selected"
+            status_msg = "No pane selected. Use j/k."
             continue
         if ord("1") <= ch <= ord("9"):
             idx = ch - ord("1")
@@ -667,7 +672,7 @@ def _curses_loop(
                 if focus_pane_id(session, term_id):
                     _toggle_fullscreen(session, term_id)
                 return 0
-            status_msg = "No pane selected"
+            status_msg = "No pane selected. Use j/k."
             continue
         reply_text = _REPLY_KEYS.get(ch)
         if reply_text is not None:
@@ -675,7 +680,7 @@ def _curses_loop(
                 _, status_msg = _send_pane_input(session, items[selected], reply_text)
                 need_refresh = True
             else:
-                status_msg = "No pane selected"
+                status_msg = "No pane selected. Use j/k."
             continue
         if ch in (ord("r"), ord("R")):
             status_msg = "Refreshed inbox"

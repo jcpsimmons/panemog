@@ -96,6 +96,8 @@ mog queue next 1
 
 A floating overlay of every pane's repository: branch, changed files, status codes, and line counts. Bound to **Alt+Shift+D**. One card per pane, with `clean` for panes whose repo has no changes.
 
+If two agents share a checkout, both cards list the other pane ID. They see the same Git diff, so you can't tell which agent wrote a given line from these cards. `--json` lists the other pane IDs in `shared_with`, even when `-p` hides those panes. To give one agent its own worktree, select it in `mog top` and press `w`.
+
 List keys: `j`/`k` or `1` to `9` to move, `d` or Enter to open the patch, `a` to toggle dirty-only, `c` to send a ship prompt to that pane ("Review changes, run tests, commit cleanly, and push if appropriate."), `f` to focus the pane, `w` to remove a merged worktree, `r` to refresh, `q` to quit. In the patch view, `j`/`k` scroll, Space and `b` page, `g` and `G` jump, and Esc goes back. Patches cut off at 400 lines.
 
 Outside a terminal, or with `--plain` or `--once`, it prints one snapshot instead. `--json` prints the same data as JSON. `-p` filters by pane id, title or branch.

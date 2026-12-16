@@ -16,6 +16,7 @@ import unicodedata
 from contextlib import redirect_stderr, redirect_stdout
 from typing import Any, Callable
 
+from panemog.checkouts import shared_checkouts
 from panemog.closer import execute_close
 from panemog.config import format_pane_title, load_config
 from panemog.context_meter import format_context_badge, heat_tier, read_context_metrics
@@ -140,7 +141,7 @@ def _build_row(
     status = str(state.get("status") or "-")
     pane_title = str(pane.get("title") or "") if pane else ""
     title = str(state.get("title") or pane_title or "")
-    cwd = str(state.get("cwd") or cmd_cwd or "")
+    cwd = str(state.get("cwd") or (pane or {}).get("cwd") or cmd_cwd or "")
     git_info = get_git_info(cwd, cache=git_cache) if cwd else None
     branch = format_git_badge(git_info)
     last_prompt = _extract_last_prompt(state)
@@ -260,6 +261,12 @@ def _collect_dashboard_rows(
                     git_cache=git_cache,
                 )
             )
+        peers = shared_checkouts({
+            row["pane_id"]: row["cwd"] for row in rows if row["agent"] != "-"
+        })
+        for row in rows:
+            if row["pane_id"] in peers:
+                row["shared_with"] = peers[row["pane_id"]]
         return rows
 
     if not raw_states:
@@ -444,7 +451,8 @@ def render_dashboard_lines(
             marker = ">" if idx == sel_idx else " "
             focus_mark = "*" if row.get("is_focused") else " "
             num_str = f"{idx + 1:>2}"
-            prefix = f"{marker}{num_str} {focus_mark}"
+            warning = "!" if row.get("shared_with") else " "
+            prefix = f"{marker}{num_str}{warning}{focus_mark}"
             agent = str(row.get("agent") or "-")
             status = str(row.get("status") or "-")
             badge = _status_badge(agent, status)
@@ -483,7 +491,17 @@ def render_dashboard_lines(
 
     if effective_status:
         lines.append(_truncate_display(f"  {effective_status}", width))
-    lines.append(_truncate_display(_FOOTER_HINTS, width))
+    hints = _FOOTER_HINTS
+    if rows and rows[sel_idx].get("shared_with"):
+        peers = ", ".join(
+            f"#{i}" for i, row in enumerate(rows, 1)
+            if row.get("pane_id") in rows[sel_idx]["shared_with"]
+        )
+        action = "" if redacted else "  [w] worktree"
+        hints = f"! Shared checkout with {peers}{action}  [q] quit"
+    elif any(r.get("shared_with") for r in rows):
+        hints = "! Shared checkout  " + hints
+    lines.append(_truncate_display(hints, width))
     if pet_lines:
         for pline in pet_lines[:3]:
             lines.append(_truncate_display(f"  {pline}", width))
@@ -616,6 +634,7 @@ def _curses_loop(
     stdscr.timeout(max(50, int(interval * 1000)))
 
     selected = 0
+    pending: dict[str, Any] | None = None
     status_msg = ""
     tick = 0
     konami = None
@@ -697,6 +716,29 @@ def _curses_loop(
             except Exception:
                 pass
         if ch == -1 or ch == curses.KEY_RESIZE:
+            continue
+        if pending is not None:
+            target, pending = pending, None
+            if ch != ord("y"):
+                status_msg = "Worktree cancelled"
+            elif not rows or redact_flag or any(
+                rows[selected].get(k) != target.get(k)
+                for k in ("pane_id", "agent", "cwd", "status", "updated", "shared_with")
+            ):
+                status_msg = "Pane changed. Select it again."
+            else:
+                status_msg = actions["isolate"](target)
+            continue
+        if ch == ord("w"):
+            if not rows or not rows[selected].get("shared_with"):
+                status_msg = "Select a pane marked !"
+            elif rows[selected]["status"] not in {"idle", "fresh", "done"}:
+                status_msg = "Wait for this agent to finish first."
+            elif redact_flag or "isolate" not in actions:
+                status_msg = "Worktree unavailable in this view"
+            else:
+                pending = rows[selected]
+                status_msg = f"#{selected + 1} Fresh worktree at HEAD? [y/N] Keep original pane."
             continue
         if ch in (ord("q"), ord("Q"), 27):
             return 0
@@ -881,7 +923,7 @@ def default_actions(
     session: str,
     *,
     config_override: str | None = None,
-) -> dict[str, Callable[[], str]]:
+) -> dict[str, Callable[..., str]]:
     """Build default `balance` and `refresh` dashboard callbacks for `session`."""
 
     def _balance() -> str:
@@ -924,7 +966,13 @@ def default_actions(
             except curses.error:
                 pass
 
-    return {"balance": _balance, "refresh": _refresh, "inbox": _inbox}
+    def _isolate(row: dict[str, Any]) -> str:
+        from panemog.cli import _resolve_panemog_bin
+        from panemog.worktrees import isolate_pane
+
+        return isolate_pane(session, row, config_override, _resolve_panemog_bin())
+
+    return {"balance": _balance, "refresh": _refresh, "inbox": _inbox, "isolate": _isolate}
 
 
 def run_dashboard(

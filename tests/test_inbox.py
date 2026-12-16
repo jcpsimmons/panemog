@@ -14,6 +14,7 @@ from panemog.cli import main
 from panemog.config import load_config
 from panemog.dashboard import _display_width
 from panemog.inbox import (
+    _curses_loop,
     _dump_pane_screen,
     _toggle_fullscreen,
     cmd_inbox,
@@ -490,6 +491,39 @@ class InboxInteractiveAndCliTests(unittest.TestCase):
         self.assertIn("Sent 'n' to approve bash", rendered)
         self.assertIn("Sent '/clear' to approve bash", rendered)
         self.assertIn("Refreshed inbox", rendered)
+
+    def test_refresh_follows_selected_pane_across_reordering(self) -> None:
+        screen = _FakeStdscr([ord("j"), -1, ord("y"), ord("r"), 13])
+        rows = self.sample_items
+        with (
+            mock.patch("panemog.inbox.collect_inbox_items",
+                       side_effect=[rows, rows[::-1], rows, rows[::-1]]),
+            mock.patch("panemog.inbox.write_chars", return_value=True) as write,
+            mock.patch("panemog.inbox.write_bytes", return_value=True),
+            mock.patch("panemog.inbox.focus_pane_id") as focus,
+            mock.patch("panemog.inbox.curses.curs_set"),
+        ):
+            _curses_loop(screen, "alpha", self.cfg, include_idle=True,
+                         interval=1, dump_fn=None)
+        write.assert_called_once_with("alpha", "terminal_5", "y")
+        focus.assert_called_once_with("alpha", "terminal_5")
+
+    def test_missing_selection_stays_cleared_until_navigation(self) -> None:
+        screen = _FakeStdscr([-1, -1, *map(ord, "yncz"), 13, *map(ord, "jnq")])
+        rows = self.sample_items
+        with (
+            mock.patch("panemog.inbox.collect_inbox_items",
+                       side_effect=[rows, [], rows[1:], rows[1:]]),
+            mock.patch("panemog.inbox.write_chars", return_value=True) as write,
+            mock.patch("panemog.inbox.write_bytes", return_value=True),
+            mock.patch("panemog.inbox.focus_pane_id") as focus,
+            mock.patch("panemog.inbox.curses.curs_set"),
+        ):
+            _curses_loop(screen, "alpha", self.cfg, include_idle=True,
+                         interval=1, dump_fn=None)
+        self.assertNotIn("> 1.", "\n".join(screen.frames[2]))
+        focus.assert_not_called()
+        write.assert_called_once_with("alpha", "terminal_5", "n")
 
     def test_curses_enter_zoom_number_and_esc_keys(self) -> None:
         # Enter on 2nd item (via KEY_DOWN)

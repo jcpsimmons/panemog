@@ -11,6 +11,7 @@ from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+from panemog.checkouts import shared_checkouts
 from panemog.config import load_config
 from panemog.dashboard import _display_width
 from panemog.diffview import (
@@ -140,6 +141,51 @@ class PorcelainAndNumstatUnitTests(unittest.TestCase):
 class CollectPaneDiffsTests(unittest.TestCase):
     def setUp(self) -> None:
         self.cfg = load_config(Path("/nonexistent/panemog-config.toml"))
+
+    def test_shared_checkout_roots_and_worktree_boundaries(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = _init_git_repo(root / "repo")
+            linked, _ = create_worktree(repo, "isolated")
+            (repo / "src").mkdir()
+            (root / "alias").symlink_to(repo / "src", target_is_directory=True)
+            self.assertEqual(shared_checkouts({
+                "1": str(repo), "2": str(root / "alias"),
+                "3": str(linked), "4": str(linked),
+                "5": str(root), "6": str(root),
+                "7": str(repo / "missing"), "8": "",
+            }), {"1": ["2"], "2": ["1"], "3": ["4"], "4": ["3"]})
+
+    def test_filtered_shared_checkout_warning_and_stream_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            root = Path(tmp)
+            stack.enter_context(mock.patch.dict(os.environ, {
+                "PANEMOG_STATE_DIR": str(root / "state"),
+                "PANEMOG_CONFIG": str(root / "missing.toml"),
+                "PANEMOG_REDACT": "1",
+            }))
+            repo = _init_git_repo(root / "private-repo")
+            (repo / "src").mkdir()
+            linked, _ = create_worktree(repo, "private-branch")
+            for pid, cwd in [("1", repo), ("2", repo / "src"), ("3", linked)]:
+                save_pane_state("dev", pid, {
+                    "pane_id": pid, "agent": "codex", "cwd": str(cwd), "status": "working",
+                })
+            panes = [{"id": i, "cwd": str(repo)} for i in range(1, 5)]
+            stack.enter_context(mock.patch("panemog.diffview.list_panes", return_value=panes))
+            items = collect_pane_diffs("dev", self.cfg, pane_filter="1")
+            self.assertEqual([i["shared_with"] for i in items], [["2"]])
+            for ansi in (True, False):
+                lines = render_diff_list_lines("dev", items, ansi=ansi)
+                self.assertIn("shared checkout with pane 2 | mog wt <branch>", _strip_ansi("\n".join(lines)))
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                self.assertEqual(cmd_diff(build_diff_parser().parse_args(["-s", "dev", "--json"])), 0)
+            self.assertNotIn("private-", buf.getvalue())
+            payload = json.loads(buf.getvalue())
+            self.assertTrue(payload["redacted"])
+            self.assertEqual({i["pane_id"]: i["shared_with"] for i in payload["panes"]},
+                             {"1": ["2"], "2": ["1"], "3": [], "4": []})
 
     def test_collect_pane_diffs_real_repo_and_worktree(self) -> None:
         with ExitStack() as stack:

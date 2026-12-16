@@ -24,6 +24,8 @@ An interactive queue of the panes that need you: `WAIT` first, then `READY`, the
 | `r` | refresh now |
 | `q` or `Esc` | close |
 
+When rows move, the selection follows the pane by ID. If that pane leaves the inbox, use `j`, `k` or the arrow keys to pick another pane. Until then, `y`, `n` and `c` send nothing.
+
 Replies land in the pane without moving your focus, so you can clear a whole stack of permission prompts in a few keystrokes. `--waiting-only` hides plain idle panes. `--once` prints one snapshot and exits, and `--json` prints the items with counts for scripts.
 
 Bound to **Alt+Shift+I** by `mog setup-zellij`.
@@ -38,6 +40,7 @@ A live command deck over all panes: status glyph, agent, age, title, folder, bra
 | --- | --- |
 | `Enter` | focus the pane and close the deck |
 | `z` | focus and zoom |
+| `w` | start a fresh agent in a separate worktree after confirmation |
 | `p` | peek at the last lines of the pane in the footer |
 | `c` | send `/clear` |
 | `x` | close the pane, refused while it is working or waiting |
@@ -46,6 +49,12 @@ A live command deck over all panes: status glyph, agent, age, title, folder, bra
 | `i` | open the inbox |
 | `s` / `v` | toggle Atari sound or privacy redaction |
 | `q` or `Esc` | close |
+
+A `!` beside the row number means another agent has the same Git checkout open. Select the row to see who shares it. Two agents can work in different subfolders and still edit the same files.
+
+To give one agent its own checkout, wait until it finishes, press `w`, then `y`. Panemog creates a branch at that checkout's `HEAD` and starts a fresh session with the same agent in the same slot. Your conversation and uncommitted edits stay in the original pane. Close the new pane to get back to it. The worktree stays on disk. Run `mog wt list` to find it.
+
+Panemog skips panes with queued prompts and disables this shortcut in stream mode.
 
 `--keep-open` stays in the deck after you focus a pane, `--interval` sets the refresh rate (default 1.0), and `--once` prints one snapshot.
 

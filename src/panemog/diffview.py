@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from panemog.checkouts import shared_checkouts
 from panemog.config import DEFAULT_CONFIG, format_pane_title, load_config
 from panemog.dashboard import (
     _cwd_basename,
@@ -556,6 +557,7 @@ def collect_pane_diffs(
 
     repo_cache: dict[str, dict[str, Any]] = {}
     results: list[dict[str, Any]] = []
+    agent_roots: dict[str, str] = {}
 
     for pid, term_id, st, pane in sources:
         cmd_agent, cmd_cwd = _infer_cwd_from_cmd(
@@ -614,12 +616,18 @@ def collect_pane_diffs(
             "patch_total_lines": git_data["patch_total_lines"],
         }
 
+        if pane is not None and agent and agent != "-":
+            agent_roots[pid] = cache_key
         if dirty_only and item["dirty_files"] <= 0:
             continue
         if pane_filter and not _matches_pane_filter(item, pane_filter):
             continue
         results.append(item)
 
+    # Include peers hidden by -p so inspecting a single pane still warns.
+    peers = shared_checkouts(agent_roots, resolved_roots=True)
+    for item in results:
+        item["shared_with"] = peers.get(item["pane_id"], [])
     return results
 
 
@@ -854,6 +862,14 @@ def _build_diff_list_layout(
                 redacted=redacted,
             )
             body_lines.append((h_plain, h_ansi, "card_header"))
+
+            if item.get("shared_with"):
+                peers = ", ".join(item["shared_with"])
+                noun = "pane" if len(item["shared_with"]) == 1 else "panes"
+                warning = _truncate_display(
+                    f"     ! shared checkout with {noun} {peers} | mog wt <branch>", width
+                )
+                body_lines.append((warning, _style_ansi(warning, "warn", use_ansi=use_ansi), "warn"))
 
             raw_files = [] if redacted else (item.get("files") or [])
             if isinstance(raw_files, list) and raw_files and file_cap > 0:

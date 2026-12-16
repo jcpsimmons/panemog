@@ -257,6 +257,65 @@ def create_worktree(
     return target, True
 
 
+def isolate_pane(
+    session: str, row: dict[str, Any], config_override: str | None, panemog_bin: str
+) -> str:
+    """Overlay a fresh agent in a new checkout, keeping the original pane intact."""
+    from uuid import uuid4
+
+    from panemog.clone_swap import _build_pane_launch_spec
+    from panemog.queue import load_queues
+
+    pid = row["pane_id"]
+    if not row.get("shared_with") or row["status"] not in {"fresh", "idle", "done"}:
+        return "Select an idle agent in a shared checkout."
+    if _stream_on(session) or not row.get("cwd"):
+        return "Worktree unavailable in this view"
+
+    def ready() -> bool:
+        live = any(
+            not p.get("is_plugin") and not p.get("is_suppressed")
+            and normalize_pane_id(str(p.get("id"))) == pid
+            for p in list_panes(session)
+        )
+        state = next((st for st in list_pane_states(session)
+                      if normalize_pane_id(str(st.get("pane_id"))) == pid), None)
+        return bool(live and state and all(
+            state.get(key) == row.get(key) for key in ("updated", "cwd", "agent", "status")
+        ) and not load_queues(session)["panes"].get(pid, {}).get("items"))
+
+    branch = f"mog/pane-{pid}-{uuid4().hex[:8]}"
+    try:
+        if not ready():
+            return "Pane changed or has queued prompts. Check it first."
+        cfg = load_config(config_override)
+        root = find_repo_root(row["cwd"])
+        if root is None:
+            return "Could not find the checkout."
+        head = _run_git(["-C", str(root), "rev-parse", "--verify", "HEAD"])
+        if not head or head.returncode:
+            return "Commit the first revision before creating a worktree."
+        path, created = create_worktree(
+            _resolve_main_repo_root(root), branch, base_ref=head.stdout.strip()
+        )
+        if not created:
+            return "Worktree already exists. Try again."
+        cmd, name = _build_pane_launch_spec(
+            cfg, panemog_bin=panemog_bin, agent=row["agent"], slot=int(row.get("slot") or 1),
+            cwd=str(path), config_arg=config_override,
+        )
+        if ready() and not _stream_on(session):
+            ok, _ = new_pane(
+                session, cmd, cwd=str(path), name=name, in_place=True,
+                pane_id=row["term_id"], close_on_exit=True,
+            )
+            if ok:
+                return "Fresh worktree open. Close it to return to the original pane."
+        return "Worktree created but pane unchanged. See mog wt list."
+    except (OSError, RuntimeError, ValueError, KeyError):
+        return "Could not open a new pane. Check mog wt list."
+
+
 def spawn_worktree_pane(
     cfg: dict[str, Any],
     session: str,

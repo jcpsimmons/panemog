@@ -19,6 +19,7 @@ from panemog.worktrees import (
     cmd_wt,
     create_worktree,
     find_repo_root,
+    isolate_pane,
     list_git_worktrees,
     sanitize_branch_dir,
     spawn_worktree_pane,
@@ -50,6 +51,43 @@ def _init_git_repo(path: Path) -> Path:
     _git(path, "add", "README.md")
     _git(path, "commit", "-m", "initial commit")
     return path.resolve()
+
+
+class IsolatePaneTests(unittest.TestCase):
+    def test_overlay_preserves_original_and_uses_source_head(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _init_git_repo(Path(tmp) / "repo")
+            source, _ = create_worktree(repo, "second")
+            _git(source, "commit", "--allow-empty", "-m", "source only")
+            (source / "README.md").write_text("unsaved edits")
+            row = {"pane_id": "0", "term_id": "terminal_0", "agent": "codex",
+                   "cwd": str(source), "status": "idle", "slot": 2, "shared_with": ["3"]}
+            with (
+                mock.patch("panemog.worktrees._stream_on", return_value=False),
+                mock.patch("panemog.worktrees.list_panes", return_value=[{"id": 0}]),
+                mock.patch("panemog.worktrees.list_pane_states", return_value=[row]) as states,
+                mock.patch("panemog.queue.load_queues") as queues,
+                mock.patch("panemog.worktrees.new_pane", return_value=(True, "terminal_2")) as launch,
+            ):
+                queues.return_value = {"panes": {"0": {"items": ["next"]}}}
+                self.assertIn("queued", isolate_pane("demo", row, None, "mog"))
+                launch.assert_not_called()
+                queues.return_value = {"panes": {}}
+                states.side_effect = [[row], [row | {"status": "working"}]]
+                self.assertIn("unchanged", isolate_pane("demo", row, None, "mog"))
+                launch.assert_not_called()
+                states.side_effect = None
+                self.assertIn("open", isolate_pane("demo", row, None, "mog"))
+                launch.assert_called_once()
+                options = launch.call_args.kwargs
+                self.assertTrue(options["in_place"])
+                self.assertFalse(options.get("close_replaced_pane", False))
+                self.assertEqual(options["pane_id"], "terminal_0")
+                target = Path(options["cwd"])
+                self.assertEqual(_git(target, "rev-parse", "HEAD").stdout,
+                                 _git(source, "rev-parse", "HEAD").stdout)
+                self.assertEqual((target / "README.md").read_text(), "hello\n")
+                self.assertEqual((source / "README.md").read_text(), "unsaved edits")
 
 
 class SanitizeBranchDirTests(unittest.TestCase):
