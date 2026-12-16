@@ -138,6 +138,62 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_setup(args: argparse.Namespace) -> int:
+    """Bootstrap a usable grid without changing existing Panemog preferences."""
+    from panemog.onboard import missing_grid_agents, recommended_rows_for_config, render_config_toml
+
+    target = config_path(args.config)
+    try:
+        if args.template or args.preset or args.fresh:
+            raise ValueError("Use mog launch for --template, --preset or --fresh")
+        if args.cols is not None and not args.agents:
+            raise ValueError("--cols requires --agents")
+        cfg = load_config(target)
+        if args.agents is not None:
+            rows = parse_agents_spec(args.agents, cols=args.cols)
+            args.new = True  # Never attach to an unrelated grid when trying a shared layout.
+        elif grid_rows_explicit(target):
+            rows = cfg["grid"]["rows"]
+        else:
+            rows, installed = recommended_rows_for_config(cfg)
+            if not installed:
+                print(_NO_AGENTS_MESSAGE, file=sys.stderr)
+                return 1
+
+        if not isinstance(rows, list) or not rows or not all(
+            isinstance(row, list) and row and all(isinstance(a, str) and a.strip() for a in row)
+            for row in rows
+        ):
+            raise ValueError("Expected grid.rows to contain non-empty rows of agent names")
+        missing = missing_grid_agents(rows, cfg)
+        if missing:
+            print(f"Missing agents: {', '.join(missing)}. Install them or choose a grid with "
+                  "mog setup --agents <installed-agent>:4.", file=sys.stderr)
+            return 1
+        agents = {agent for row in rows for agent in row}
+        hooks = [name for name in ("claude", "codex", "agy") if name in agents]
+        print("Grid: " + " / ".join(" ".join(row) for row in rows))
+        print(f"Config: {'keep' if target.exists() else 'create'} {target}")
+        print("Title providers: " + ", ".join(cfg["summarizer"]["providers"] or ["heuristic"]))
+        print("Hooks: " + (", ".join(hooks) or "none needed"))
+        if args.dry_run:
+            return 0
+
+        check_zellij()
+        if not target.exists():
+            starter = render_config_toml(rows)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8") as out:
+                out.write(starter)
+        for name in hooks:
+            _cmd_install(argparse.Namespace(only=name))
+        sys.stdout.flush()  # Launch replaces this process, including buffered output.
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        print(f"mog setup: {exc}", file=sys.stderr)
+        return 1
+    return _cmd_launch(args)
+
+
 def _cmd_install(args: argparse.Namespace) -> int:
     panemog_bin = _resolve_panemog_bin()
     targets = [args.only] if args.only else ["agy", "claude", "codex"]
@@ -972,6 +1028,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 # Commands whose handler takes only `args`, imported on first use.
 _SIMPLE_COMMANDS: dict[str, tuple[str, str]] = {
+    "share": ("panemog.share", "cmd_share"),
     "inbox": ("panemog.inbox", "cmd_inbox"),
     "next": ("panemog.navigator", "cmd_next"),
     "focus": ("panemog.focus", "cmd_focus"),
@@ -1066,6 +1123,8 @@ def _main(argv: list[str] | None = None) -> int:
         return _lazy(*_SIMPLE_COMMANDS[cmd])(args)
     if cmd in (None, "launch"):
         return _cmd_launch(args)
+    if cmd == "setup":
+        return _cmd_setup(args)
     if cmd == "init":
         return _cmd_init(args)
     if cmd == "install":

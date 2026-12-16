@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>panemog simulator | Larp in the browser first</title>
-<meta name="description" content="Test-drive a 3x2 panemog Zellij grid in your browser before ditching your cucked Electron wrapper. Live titles, WAIT/READY flashes, and Teletext 3D Divergence.">
+<title>panemog simulator | Find the blocked agent</title>
+<meta name="description" content="Jump to a waiting agent in a simulated Zellij grid, then copy the setup for your terminal.">
 <meta name="theme-color" content="#000000">
 <meta name="color-scheme" content="dark">
-<link rel="canonical" href="https://panemog.pdl.wtf/">
+<link rel="canonical" href="https://panemog.pdl.wtf/play">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="panemog">
-<meta property="og:title" content="panemog: your setup is cooked. stop larping in six unnamed tabs.">
-<meta property="og:description" content="Run Claude Code, Codex, and agy raw in one terminal. Hold frame, catch stalled prompts fast, and stop coping in six identical tabs.">
-<meta property="og:url" content="https://panemog.pdl.wtf/">
+<meta property="og:title" content="Try this panemog grid in your browser">
+<meta property="og:description" content="One agent needs your permission. Jump to it with mog next and copy the grid for your terminal.">
+<meta property="og:url" content="https://panemog.pdl.wtf/play">
 <meta property="og:image" content="https://panemog.pdl.wtf/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -26,71 +26,30 @@
 <script defer src="site.js"></script>
 <script defer src="https://pdl.wtf/bar.js" data-current="panemog" data-theme="dark"></script>
 </head>
-<body class="simple">
+<body class="simple play">
 <header class="topbar">
   <a class="brand" href="/">panemog</a>
   <nav aria-label="Main">
     <a href="/#setup">Install</a>
-    <a href="/play">Simulator</a>
+    <a href="/docs/">Docs</a>
     <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
   </nav>
 </header>
 <main id="main">
-  <div class="play-intro">
-    <h1>Browser simulator</h1>
-    <p>Too hesitant to run <code>brew install</code> yet? Fine, larp in the browser first. Click a pane to focus or toggle its state, right-click to nuke it with <code>/clear</code>, and pop the floating decks. Keys: <kbd>t</kbd> top, <kbd>i</kbd> inbox, <kbd>f</kbd> focus, <kbd>d</kbd> diverge 3d, <kbd>n</kbd> next, <kbd>s</kbd> splash.</p>
-  </div>
-  <section id="demo" aria-label="Interactive simulation of a panemog grid" class="wide">
+  <section id="demo" aria-label="Interactive panemog simulator" class="wide">
+    <div class="play-intro">
+      <span class="play-label">Browser simulator</span>
+      <h1 id="challenge-title">One agent needs permission.</h1>
+      <p id="link-warning" role="alert" hidden>Invalid grid link. Showing the default demo.</p>
+    </div>
     <div class="sim" data-mode="free" data-start="free">
-      <div class="story" aria-live="polite">
-        <p class="story-text" id="story-text">Six coding agents, one real terminal. Zero NPC tabs all named "claude".</p>
-        <div class="story-nav">
-          <span class="story-step" id="story-step">1 of 5</span>
-          <button type="button" class="story-btn" id="story-prev" aria-label="Previous step">&lsaquo;</button>
-          <button type="button" class="story-btn" id="story-play" aria-pressed="true">pause</button>
-          <button type="button" class="story-btn" id="story-next" aria-label="Next step">&rsaquo;</button>
-          <button type="button" class="story-btn story-free" id="story-free">try it yourself</button>
-        </div>
+      <div class="jump-bar">
+        <button type="button" class="sim-btn primary" id="sim-next-btn" aria-keyshortcuts="n">mog next <kbd>N</kbd></button>
+        <span id="jump-result" role="status">Press N or tap mog next to jump straight to the WAIT prompt.</span>
+        <button type="button" class="sim-btn" id="replay">Reset</button>
       </div>
-      <div class="free-bar">
-        <span>Panemaxx in the browser: click panes, pop war-room decks, un-chop busted splits. Nothing touches your machine.</span>
-        <a class="story-btn" href="/">back to the main roast</a>
-      </div>
-      <div class="sim-controls">
-        <div class="sim-group" role="group" aria-label="Grid preset">
-          <span class="sim-label">grid:</span>
-          <button type="button" class="sim-btn" data-sim-layout="3x2" aria-pressed="true">3x2</button>
-          <button type="button" class="sim-btn" data-sim-layout="5up" aria-pressed="false">5-up</button>
-          <button type="button" class="sim-btn" data-sim-layout="2x2" aria-pressed="false">2x2</button>
-          <button type="button" class="sim-btn" data-sim-layout="mix" aria-pressed="false">mix</button>
-        </div>
-        <div class="sim-group" role="group" aria-label="Badge style">
-          <span class="sim-label">badge:</span>
-          <button type="button" class="sim-btn" data-sim-badge="emoji" aria-pressed="true">emoji</button>
-          <button type="button" class="sim-btn" data-sim-badge="ascii" aria-pressed="false">ascii</button>
-          <button type="button" class="sim-btn" data-sim-badge="none" aria-pressed="false">none</button>
-        </div>
-        <button type="button" class="sim-btn" id="sim-tint-btn" aria-pressed="false">tint: off</button>
-        <button type="button" class="sim-btn" id="sim-hover-btn" aria-pressed="true">hover focus: on</button>
-        <button type="button" class="sim-btn" id="sim-sfx-btn" aria-pressed="true" title="Atari SF2 2600 Web Audio SFX">atari sfx: on</button>
-      </div>
-
-      <div class="sim-actions" role="toolbar" aria-label="Floating popups and grid actions">
-        <button type="button" class="sim-btn splash-btn" id="sim-splash-btn" title="Shortcut: s">&#9654; splash</button>
-        <button type="button" class="sim-btn" data-popup="top" title="Shortcut: t (Alt+Shift+t)">mog top</button>
-        <button type="button" class="sim-btn" data-popup="inbox" title="Shortcut: i (Alt+Shift+i)">mog inbox</button>
-        <button type="button" class="sim-btn" data-popup="focus" title="Shortcut: f (Alt+Shift+f)">mog focus</button>
-        <button type="button" class="sim-btn" data-popup="diverge" title="Shortcut: d (Divergence 3D)">mog diverge 3d</button>
-        <button type="button" class="sim-btn" id="sim-next-btn" title="Shortcut: n (Alt+Shift+n)">mog next</button>
-        <button type="button" class="sim-btn run" id="sim-wispr-btn">wispr dictate</button>
-        <button type="button" class="sim-btn" id="sim-add-btn" title="Spawn a Git worktree pane">+ wt</button>
-        <button type="button" class="sim-btn" id="sim-close-btn" title="Close fresh/idle pane">close</button>
-        <button type="button" class="sim-btn" id="sim-balance-btn">balance</button>
-      </div>
-
       <div class="sim-cmd">
         <span id="sim-cli-cmd">$ mog</span>
-        <span class="hint" id="sim-hint">click a pane to hold frame, right-click to nuke with /clear</span>
       </div>
 
       <div class="zstage">
@@ -102,6 +61,58 @@
         <span class="tabs" id="zgrid-tab-label">Zellij (panemog) | Tab #1</span>
         <span id="zgrid-compact-stats">2 working | 1 waiting | 1 done | 1 idle</span>
       </div>
+      <div class="grid-tools">
+        <div class="sim-group" role="group" aria-label="Grid preset">
+          <span class="sim-label">grid:</span>
+          <button type="button" class="sim-btn" data-sim-layout="3x2" aria-pressed="true">3x2</button>
+          <button type="button" class="sim-btn" data-sim-layout="5up" aria-pressed="false">5-up</button>
+          <button type="button" class="sim-btn" data-sim-layout="2x2" aria-pressed="false">2x2</button>
+          <button type="button" class="sim-btn" data-sim-layout="mix" aria-pressed="false">mix</button>
+        </div>
+        <button type="button" class="sim-btn" id="copy-link">Copy grid link</button>
+      </div>
+      <details>
+        <summary>More simulator controls</summary>
+        <div class="sim-controls">
+          <div class="sim-group" role="group" aria-label="Badge style">
+            <span class="sim-label">badge:</span>
+            <button type="button" class="sim-btn" data-sim-badge="emoji" aria-pressed="true">emoji</button>
+            <button type="button" class="sim-btn" data-sim-badge="ascii" aria-pressed="false">ascii</button>
+            <button type="button" class="sim-btn" data-sim-badge="none" aria-pressed="false">none</button>
+          </div>
+          <button type="button" class="sim-btn" id="sim-tint-btn" aria-pressed="false">tint: off</button>
+          <button type="button" class="sim-btn" id="sim-hover-btn" aria-pressed="true">hover focus: on</button>
+          <button type="button" class="sim-btn" id="sim-sfx-btn" aria-pressed="true" title="Atari SF2 2600 Web Audio SFX">atari sfx: on</button>
+        </div>
+
+        <div class="sim-actions" role="toolbar" aria-label="Floating popups and grid actions">
+          <button type="button" class="sim-btn splash-btn" id="sim-splash-btn" title="Shortcut: s">&#9654; splash</button>
+          <button type="button" class="sim-btn" data-popup="top" title="Shortcut: t (Alt+Shift+t)">mog top</button>
+          <button type="button" class="sim-btn" data-popup="inbox" title="Shortcut: i (Alt+Shift+i)">mog inbox</button>
+          <button type="button" class="sim-btn" data-popup="focus" title="Shortcut: f (Alt+Shift+f)">mog focus</button>
+          <button type="button" class="sim-btn" data-popup="diverge" title="Shortcut: d (Divergence 3D)">mog diverge 3d</button>
+          <button type="button" class="sim-btn run" id="sim-wispr-btn">wispr dictate</button>
+          <button type="button" class="sim-btn" id="sim-add-btn" title="Spawn a Git worktree pane">+ wt</button>
+          <button type="button" class="sim-btn" id="sim-close-btn" title="Close fresh/idle pane">close</button>
+          <button type="button" class="sim-btn" id="sim-balance-btn">balance</button>
+        </div>
+
+        <p>Click a pane to change its state. Right-click to clear it. Press Esc to close a popup.</p>
+      </details>
+    </div>
+    <div class="setup" id="setup">
+      <h2>Run this grid in your terminal</h2>
+      <p>Run from your project folder. Setup adds hooks for Claude Code, Codex and agy when selected. Missing a CLI? Try auto-detect.</p>
+      <div class="setup-line">
+        <code id="setup-command"></code>
+        <button type="button" class="sim-btn primary" id="copy-grid">Copy setup for this grid</button>
+      </div>
+      <div class="setup-line">
+        <code id="auto-command">brew install jcpsimmons/tap/panemog &amp;&amp; mog setup</code>
+        <button type="button" class="sim-btn" id="copy-auto">Copy auto-detect setup</button>
+      </div>
+      <p id="copy-status" role="status"></p>
+      <p>Only the agent mix and column count go into a grid link. Tasks and prompts here are simulated. <a href="/docs/">Read the docs</a></p>
     </div>
   </section>
 </main>

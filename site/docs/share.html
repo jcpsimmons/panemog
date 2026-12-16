@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Share a grid | panemog docs</title>
+<meta name="description" content="Give someone an interactive copy of your launch grid without giving them a view into your terminal.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/share">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Share a grid | panemog docs">
+<meta property="og:description" content="Give someone an interactive copy of your launch grid without giving them a view into your terminal.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/share">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>share</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/share" aria-current="page">Share a grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help share</p><h1>Share a grid</h1><p class="lede">Give someone an interactive copy of your launch grid without giving them a view into your terminal.</p><h2 id="cmd-share"><a class="hash" href="#cmd-share">#</a><code>mog share</code></h2>
+<p>Print a link to the <a href="https://panemog.pdl.wtf/play" rel="noopener">browser simulator</a>. Anyone with the link can try the grid with sample tasks and copy the setup command. You decide where to post it.</p>
+<pre><code class="lang-sh">mog share
+mog share --agents claude:2,codex:2,agy:2 --cols 3</code></pre>
+<p>Inside Zellij the default uses tiled Panemog agents on the active tab. With no active agents it uses your configured launch rows or the automatic recommendation. To reproduce a one-off launch, pass the same <code>--agents</code> and <code>--cols</code>. Uneven rows fill the widest row first in the preview. Use <code>--cols</code> to change that width without editing your config.</p>
+<p>The simulator accepts up to 12 panes of <code>claude</code>, <code>codex</code>, <code>agy</code>, <code>grok</code>, <code>cursor</code> and <code>opencode</code> in 1-6 columns. Cursor aliases <code>cursor-agent</code> and <code>agent</code> appear as <code>cursor</code>. Custom agent names are rejected. The URL fragment contains only those stock names in order, counts and column width. Panemog builds the link locally. Prompts, paths, command arguments, titles and session names stay out of it.</p>
+<details class="help" open><summary><code>mog share --help</code></summary><pre><code>usage: mog share [-h] [--agents AGENTS] [--cols COLS] [--config CONFIG]
+
+options:
+  -h, --help       show this help message and exit
+  --agents AGENTS  Override grid, e.g. claude:4,codex:2
+  --cols COLS      Reflow the preview into 1-6 columns
+  --config CONFIG  Path to config.toml</code></pre></details><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/launch">&larr; Launch the grid</a><a class="next" href="/docs/attention">Titles and attention &rarr;</a></nav></main></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/share.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

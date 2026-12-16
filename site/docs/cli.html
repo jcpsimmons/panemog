@@ -34,7 +34,7 @@
   <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
 </header>
 <div class="layout">
-<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli" aria-current="page">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help mog</p><h1>CLI reference</h1><p class="lede">Generated from the live argparse tree on every build, so it always matches the installed <code>mog</code>.</p><p class="jump"><a href="#cmd-add">add</a> <a href="#cmd-alert">alert</a> <a href="#cmd-balance">balance</a> <a href="#cmd-blast">blast</a> <a href="#cmd-cart">cart</a> <a href="#cmd-clear-at">clear-at</a> <a href="#cmd-clone">clone</a> <a href="#cmd-clone-at">clone-at</a> <a href="#cmd-close">close</a> <a href="#cmd-completion">completion</a> <a href="#cmd-context">context</a> <a href="#cmd-context-inject">context-inject</a> <a href="#cmd-diff">diff</a> <a href="#cmd-digest">digest</a> <a href="#cmd-diverge">diverge</a> <a href="#cmd-doctor">doctor</a> <a href="#cmd-eye">eye</a> <a href="#cmd-focus">focus</a> <a href="#cmd-fun">fun</a> <a href="#cmd-harnesses">harnesses</a> <a href="#cmd-help">help</a> <a href="#cmd-history">history</a> <a href="#cmd-inbox">inbox</a> <a href="#cmd-init">init</a> <a href="#cmd-install">install</a> <a href="#cmd-konami">konami</a> <a href="#cmd-launch">launch</a> <a href="#cmd-mouse">mouse</a> <a href="#cmd-next">next</a> <a href="#cmd-onboard">onboard</a> <a href="#cmd-peek">peek</a> <a href="#cmd-pet">pet</a> <a href="#cmd-preset">preset</a> <a href="#cmd-queue">queue</a> <a href="#cmd-race">race</a> <a href="#cmd-redact">redact</a> <a href="#cmd-refresh">refresh</a> <a href="#cmd-relay">relay</a> <a href="#cmd-rename">rename</a> <a href="#cmd-restore">restore</a> <a href="#cmd-save">save</a> <a href="#cmd-scores">scores</a> <a href="#cmd-send">send</a> <a href="#cmd-serve">serve</a> <a href="#cmd-setup-terminal">setup-terminal</a> <a href="#cmd-setup-wezterm">setup-wezterm</a> <a href="#cmd-setup-zellij">setup-zellij</a> <a href="#cmd-sound">sound</a> <a href="#cmd-splash">splash</a> <a href="#cmd-status">status</a> <a href="#cmd-swap">swap</a> <a href="#cmd-template">template</a> <a href="#cmd-top">top</a> <a href="#cmd-uninstall">uninstall</a> <a href="#cmd-unpin">unpin</a> <a href="#cmd-vibe">vibe</a> <a href="#cmd-wt">wt</a> <a href="#cmd-zoom">zoom</a> <a href="#cmd-zoom-at">zoom-at</a></p><h2 id="cmd-mog"><a class="hash" href="#cmd-mog">#</a><code>mog</code></h2><pre><code>usage: mog [-h] [-V] [-s SESSION] [--agents AGENTS] [--cols COLS] [-C CWD]
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/share">Share a grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli" aria-current="page">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help mog</p><h1>CLI reference</h1><p class="lede">Generated from the live argparse tree on every build, so it always matches the installed <code>mog</code>.</p><p class="jump"><a href="#cmd-add">add</a> <a href="#cmd-alert">alert</a> <a href="#cmd-balance">balance</a> <a href="#cmd-blast">blast</a> <a href="#cmd-cart">cart</a> <a href="#cmd-clear-at">clear-at</a> <a href="#cmd-clone">clone</a> <a href="#cmd-clone-at">clone-at</a> <a href="#cmd-close">close</a> <a href="#cmd-completion">completion</a> <a href="#cmd-context">context</a> <a href="#cmd-context-inject">context-inject</a> <a href="#cmd-diff">diff</a> <a href="#cmd-digest">digest</a> <a href="#cmd-diverge">diverge</a> <a href="#cmd-doctor">doctor</a> <a href="#cmd-eye">eye</a> <a href="#cmd-focus">focus</a> <a href="#cmd-fun">fun</a> <a href="#cmd-harnesses">harnesses</a> <a href="#cmd-help">help</a> <a href="#cmd-history">history</a> <a href="#cmd-inbox">inbox</a> <a href="#cmd-init">init</a> <a href="#cmd-install">install</a> <a href="#cmd-konami">konami</a> <a href="#cmd-launch">launch</a> <a href="#cmd-mouse">mouse</a> <a href="#cmd-next">next</a> <a href="#cmd-onboard">onboard</a> <a href="#cmd-peek">peek</a> <a href="#cmd-pet">pet</a> <a href="#cmd-preset">preset</a> <a href="#cmd-queue">queue</a> <a href="#cmd-race">race</a> <a href="#cmd-redact">redact</a> <a href="#cmd-refresh">refresh</a> <a href="#cmd-relay">relay</a> <a href="#cmd-rename">rename</a> <a href="#cmd-restore">restore</a> <a href="#cmd-save">save</a> <a href="#cmd-scores">scores</a> <a href="#cmd-send">send</a> <a href="#cmd-serve">serve</a> <a href="#cmd-setup">setup</a> <a href="#cmd-setup-terminal">setup-terminal</a> <a href="#cmd-setup-wezterm">setup-wezterm</a> <a href="#cmd-setup-zellij">setup-zellij</a> <a href="#cmd-share">share</a> <a href="#cmd-sound">sound</a> <a href="#cmd-splash">splash</a> <a href="#cmd-status">status</a> <a href="#cmd-swap">swap</a> <a href="#cmd-template">template</a> <a href="#cmd-top">top</a> <a href="#cmd-uninstall">uninstall</a> <a href="#cmd-unpin">unpin</a> <a href="#cmd-vibe">vibe</a> <a href="#cmd-wt">wt</a> <a href="#cmd-zoom">zoom</a> <a href="#cmd-zoom-at">zoom-at</a></p><h2 id="cmd-mog"><a class="hash" href="#cmd-mog">#</a><code>mog</code></h2><pre><code>usage: mog [-h] [-V] [-s SESSION] [--agents AGENTS] [--cols COLS] [-C CWD]
            [--slot-cwd SLOT_CWD] [-N] [--fresh] [--dry-run] [--tint] [--no-tint]
            [--config CONFIG] [--preset PRESET] [--template TEMPLATE] [--no-splash]
            [--stream] [--no-agent-context]
@@ -46,6 +46,7 @@ cues, zero glowie bloat.
 positional arguments:
   &lt;command&gt;
     launch              Launch or attach to the Zellij grid
+    setup               Detect agents, set up hooks and launch the grid
     init                Write default ~/.config/panemog/config.toml
     install             Install agent hooks for agy, claude, and codex
     uninstall           Remove panemog hooks
@@ -53,6 +54,8 @@ positional arguments:
     top                 Live interactive TUI command deck so you keep frame across all
                         panes
     inbox               Floating triage inbox for cooked, waiting, and ready panes
+    share               Print a simulator link for your active or configured grid with
+                        zero session data
     balance             Fix chopped pane geometry and snap open panes into clean rows
     add                 Spawn a new agent pane in the active tab and auto-balance the
                         grid
@@ -870,7 +873,14 @@ options:
   --config CONFIG       Path to panemog TOML config file
   --dry-run             Print resolved cockpit URL and JSON configuration summary
                         without serving
-  --json                Output JSON (with --dry-run)</code></pre><h2 id="cmd-setup-terminal"><a class="hash" href="#cmd-setup-terminal">#</a><code>mog setup-terminal</code> <a class="own" href="/docs/install#cmd-setup-terminal">guide &rarr;</a></h2><pre><code>usage: mog setup-terminal [-h] [--terminal TERMINAL] [--config CONFIG] [--path PATH]
+  --json                Output JSON (with --dry-run)</code></pre><h2 id="cmd-setup"><a class="hash" href="#cmd-setup">#</a><code>mog setup</code> <a class="own" href="/docs/install#cmd-setup">guide &rarr;</a></h2><pre><code>usage: mog setup [-h] [--agents AGENTS] [--cols COLS] [--config CONFIG] [--dry-run]
+
+options:
+  -h, --help       show this help message and exit
+  --agents AGENTS  Choose a grid, e.g. claude:4,codex:2
+  --cols COLS      Columns for --agents
+  --config CONFIG  Path to config.toml
+  --dry-run        Preview setup without writing or launching</code></pre><h2 id="cmd-setup-terminal"><a class="hash" href="#cmd-setup-terminal">#</a><code>mog setup-terminal</code> <a class="own" href="/docs/install#cmd-setup-terminal">guide &rarr;</a></h2><pre><code>usage: mog setup-terminal [-h] [--terminal TERMINAL] [--config CONFIG] [--path PATH]
                           [--dry-run] [--check] [--json]
 
 options:
@@ -902,7 +912,13 @@ options:
   --keep-hover          Keep Zellij default mouse_hover_effects instead of setting
                         false
   --dry-run             Print planned config block without modifying config.kdl
-  --uninstall           Remove the panemog block from Zellij config.kdl</code></pre><h2 id="cmd-sound"><a class="hash" href="#cmd-sound">#</a><code>mog sound</code> <a class="own" href="/docs/alerts#cmd-sound">guide &rarr;</a></h2><pre><code>usage: mog sound [-h] [--slot SLOT] [--agent AGENT] [--combo COMBO] [--volume VOLUME]
+  --uninstall           Remove the panemog block from Zellij config.kdl</code></pre><h2 id="cmd-share"><a class="hash" href="#cmd-share">#</a><code>mog share</code> <a class="own" href="/docs/share#cmd-share">guide &rarr;</a></h2><pre><code>usage: mog share [-h] [--agents AGENTS] [--cols COLS] [--config CONFIG]
+
+options:
+  -h, --help       show this help message and exit
+  --agents AGENTS  Override grid, e.g. claude:4,codex:2
+  --cols COLS      Reflow the preview into 1-6 columns
+  --config CONFIG  Path to config.toml</code></pre><h2 id="cmd-sound"><a class="hash" href="#cmd-sound">#</a><code>mog sound</code> <a class="own" href="/docs/alerts#cmd-sound">guide &rarr;</a></h2><pre><code>usage: mog sound [-h] [--slot SLOT] [--agent AGENT] [--combo COMBO] [--volume VOLUME]
                  [--json] [--config CONFIG]
                  [{on,off,toggle,status,test}] [cue]
 

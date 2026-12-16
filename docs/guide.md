@@ -26,10 +26,12 @@ Homebrew installs Zellij and Python for you. The other methods expect them on yo
 ### Homebrew (recommended, macOS / Linux)
 
 ```sh
-brew install jcpsimmons/tap/panemog
-mog init && mog install
-mog
+brew install jcpsimmons/tap/panemog && mog setup
 ```
+
+Run `mog setup --dry-run` to preview the grid and hook changes first. Setup keeps existing settings and installs hooks for supported agents in the selected grid. Use `mog` to return later.
+
+Run `mog share` to print a browser link with just the layout and agent types. The simulator uses sample tasks. The recipient can copy a command like `mog setup --agents claude:4,codex:2 --cols 3` to try the same grid.
 
 ### From a clone with `install.sh`
 
@@ -50,8 +52,7 @@ nix profile install github:jcpsimmons/panemog
 
 # uv / pipx
 uv tool install git+https://github.com/jcpsimmons/panemog.git
-mog init
-mog install
+mog setup
 ```
 
 ### What `mog init` and `mog install` change
@@ -239,11 +240,11 @@ Run `mog init` to generate `~/.config/panemog/config.toml`. Highlights:
 
 ## Privacy and network use
 
-Panemog has no telemetry, no account, and no server of its own. It does make network calls in a few places, and the pane titles are the one that runs by default.
+Panemog has no telemetry, no account, and no server of its own. Pane titles use local keywords by default. Existing provider lists stay in effect.
 
-### Pane titles send your prompt to a model
+### Optional model titles
 
-When you submit a prompt in a Claude Code, Codex, or agy pane, the hook may start a background worker (`mog _worker`) that asks a model for a 1-3 word title. The worker tries the providers in `[summarizer] providers` in order and stops at the first one that answers. The default order is:
+When you submit a prompt in a Claude Code, Codex, or agy pane, the hook may start a background worker (`mog _worker`) that asks a model for a 1-3 word title. The worker tries the providers in `[summarizer] providers` in order and stops at the first one that answers. Older configs may still use this order:
 
 1. `openrouter`, if `OPENROUTER_API_KEY` is set (model `google/gemini-2.5-flash-lite`)
 2. `ai_gateway` (Vercel AI Gateway), if `AI_GATEWAY_API_KEY` is set (`anthropic/claude-haiku-4.5`)
@@ -252,7 +253,7 @@ When you submit a prompt in a Claude Code, Codex, or agy pane, the hook may star
 5. `claude_cli`: if a `claude` binary is installed, it runs `claude -p --model haiku` with your own Claude login, no tools, no MCP, and no saved session
 6. `heuristic`: picks keywords out of the prompt locally, no network
 
-If a provider fails or times out, the worker moves on to the next one. So with the defaults, a machine that has Claude Code installed and none of those keys set sends titles through `claude -p`. A `custom` provider (any OpenAI-compatible URL, such as a local Ollama or vLLM server) is available but not in the default list.
+If a provider fails or times out, the worker moves on to the next one. With that order, a machine that has Claude Code installed and none of those keys set sends titles through `claude -p`. A `custom` provider (any OpenAI-compatible URL, such as a local Ollama or vLLM server) is available but absent from this list.
 
 What the request contains:
 

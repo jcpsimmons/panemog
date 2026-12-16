@@ -237,6 +237,7 @@ def snapshot_active_tab(
     session: str,
     cfg: dict[str, Any],
     *,
+    agents_only: bool = False,
     panes: list[dict[str, Any]] | None = None,
     states: list[dict[str, Any]] | dict[Any, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -293,11 +294,14 @@ def snapshot_active_tab(
                 else None
             )
 
+            if agents_only and not (state_agent or cmd_agent):
+                continue
             agent = state_agent or cmd_agent or "agy"
             cwd = state_cwd or cmd_cwd or fallback_cwd
             row_agents.append(agent)
             slot_cwds.append(cwd)
-        rows.append(row_agents)
+        if row_agents:
+            rows.append(row_agents)
 
     return {
         "session": resolved_session,

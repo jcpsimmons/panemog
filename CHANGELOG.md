@@ -4,6 +4,13 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 
 ## [Unreleased]
 
+### Added
+- `mog setup` detects installed agents, recommends a grid, installs supported hooks and launches. Preview with `--dry-run`.
+- `mog share` prints a playable layout link with sample tasks. Try the blocked-agent challenge in the browser and copy the setup command.
+
+### Changed
+- Pane titles use offline keywords when no providers are specified. Explicit provider lists still apply.
+
 ## [0.8.3] - 2026-12-15
 
 ### Fixed

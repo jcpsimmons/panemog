@@ -87,7 +87,10 @@ class DiscoverEnvironmentTests(unittest.TestCase):
                 },
             )
             with mock.patch.dict(os.environ, env, clear=False):
-                info = discover_environment(which_fn=_fake_which(available))
+                info = discover_environment(
+                    cfg={"summarizer": {"providers": ["openrouter", "heuristic"]}},
+                    which_fn=_fake_which(available),
+                )
 
         self.assertEqual(set(info["binaries"].keys()), set(PROBED_BINARIES))
         self.assertEqual(info["terminal"], "wezterm")
@@ -109,6 +112,7 @@ class DiscoverEnvironmentTests(unittest.TestCase):
             env = _isolated_env(tmp)
             with mock.patch.dict(os.environ, env, clear=False):
                 with_claude = discover_environment(
+                    cfg={"summarizer": {"providers": ["claude_cli", "heuristic"]}},
                     which_fn=_fake_which({"claude": "/usr/local/bin/claude"})
                 )
                 without_llm = discover_environment(

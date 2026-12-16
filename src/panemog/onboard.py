@@ -201,14 +201,7 @@ def _detect_summarizer_readiness(
 ) -> dict[str, Any]:
     """Inspect configured and available summarizer providers without exposing secret values."""
     sum_cfg = cfg.get("summarizer", {}) if isinstance(cfg, dict) else {}
-    configured_raw = sum_cfg.get("providers") or [
-        "openrouter",
-        "ai_gateway",
-        "openai",
-        "anthropic",
-        "claude_cli",
-        "heuristic",
-    ]
+    configured_raw = sum_cfg.get("providers") or ["heuristic"]
     configured_providers = [str(p) for p in configured_raw]
 
     custom_url = str(sum_cfg.get("custom_base_url") or "").strip()

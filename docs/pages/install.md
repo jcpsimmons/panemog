@@ -3,7 +3,7 @@ title: Install and setup
 nav: Install and setup
 order: 10
 summary: Install panemog, write the config, wire the hooks, set up Zellij and your terminal, then check the result with doctor.
-commands: install uninstall init setup-zellij setup-terminal setup-wezterm completion onboard doctor harnesses context-inject help
+commands: setup install uninstall init setup-zellij setup-terminal setup-wezterm completion onboard doctor harnesses context-inject help
 ---
 
 Panemog is a Python 3.11+ standard library CLI with zero runtime dependencies. You need [Zellij](https://zellij.dev) (`0.40+`, `0.45+` for pane tinting) and at least one agent CLI (`claude`, `codex`, `agy`, or any custom command). Setup is four small writes: a config file, agent hooks, a Zellij config block, and optionally a terminal config block. Each has its own command, and each is idempotent, so rerunning is safe.
@@ -18,7 +18,7 @@ Homebrew, macOS or Linux:
 
 ```sh
 brew install jcpsimmons/tap/panemog
-mog init && mog install
+mog setup
 ```
 
 Clone, linked in place so `git pull` updates it:
@@ -42,11 +42,18 @@ uv or pipx:
 
 ```sh
 uv tool install git+https://github.com/jcpsimmons/panemog.git
-mog init
-mog install
+mog setup
 ```
 
-## First 5 minutes
+## `mog setup`
+
+Run `mog setup` in your project directory. It detects the installed agent CLIs, shows the recommended rows, writes a starter config with offline titles, installs hooks for Claude Code, Codex and agy when selected, then launches the grid. Run `mog` to return. Zellij keybindings and terminal settings stay untouched.
+
+Already have a config? Setup keeps it, including your provider choices and any explicit rows. Use `mog setup --agents claude:4,codex:2 --cols 3` to try a specific grid in a new session. It becomes the saved grid only if setup creates the config. Missing agents stop setup before writes. Use `mog setup --dry-run` to preview the grid, config path, providers and hooks.
+
+{{help setup}}
+
+## Manual setup
 
 ```sh
 mog init              # write ~/.config/panemog/config.toml

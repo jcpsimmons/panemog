@@ -102,6 +102,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_launch.add_argument("--no-agent-context", action="store_true", default=argparse.SUPPRESS, help="Disable automatic panemog context pointer")
 
+    setup = sub.add_parser("setup", help="Detect agents, set up hooks and launch the grid")
+    setup.add_argument("--agents", default=S, help="Choose a grid, e.g. claude:4,codex:2")
+    setup.add_argument("--cols", type=int, default=S, help="Columns for --agents")
+    setup.add_argument("--config", default=S, help="Path to config.toml")
+    setup.add_argument("--dry-run", action="store_true", default=S, help="Preview setup without writing or launching")
+
     p_init = sub.add_parser("init", help="Write default ~/.config/panemog/config.toml")
     p_init.add_argument("--force", action="store_true", help="Overwrite existing config.toml")
     p_init.add_argument("--config", help="Target config path")
@@ -172,6 +178,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Refresh interval in seconds (default: 1.5)",
     )
     p_inbox.add_argument("--config", default=argparse.SUPPRESS, help="Path to config.toml")
+
+    p_share = sub.add_parser(
+        "share",
+        help="Print a simulator link for your active or configured grid with zero session data",
+    )
+    p_share.add_argument("--agents", default=S, help="Override grid, e.g. claude:4,codex:2")
+    p_share.add_argument("--cols", type=int, default=S, help="Reflow the preview into 1-6 columns")
+    p_share.add_argument("--config", default=S, help="Path to config.toml")
 
     p_balance = sub.add_parser(
         "balance",

@@ -34,7 +34,7 @@ The `[summarizer]` section of `~/.config/panemog/config.toml` lists `providers`,
 | `custom` | `custom_base_url` and `custom_model`, plus `custom_api_key_env` if the endpoint needs a key. Add `custom` to `providers` yourself. |
 | `heuristic` | nothing |
 
-The default order is `openrouter`, `ai_gateway`, `openai`, `anthropic`, `claude_cli`, `heuristic`. Titles are the only thing panemog sends out: the first provider that answers receives the prompt text. For a fully offline setup, change `providers` in the existing `[summarizer]` section (the one `mog init` wrote; adding a second `[summarizer]` header is a TOML error) to `providers = ["heuristic"]`.
+Titles default to offline keywords (`providers = ["heuristic"]`). Existing provider lists stay in effect. To opt in to model titles, edit the existing `[summarizer]` section, for example `providers = ["openai", "heuristic"]`. Each model you try may receive prompt text, even if it fails to return a title.
 
 When a pane already has an LLM title, the model sees the current label and recent prompts and answers `KEEP` or `NEW: <words>`. Follow-ups, approvals, and bug fixes on the same task keep the label. The title changes only when the task clearly moves.
 

@@ -60,10 +60,10 @@
       <div class="hero-actions">
         <div class="install-pill">
           <span class="prompt">$</span>
-          <code id="install-cmd">brew install jcpsimmons/tap/panemog</code>
+          <code id="install-cmd">brew install jcpsimmons/tap/panemog &amp;&amp; mog setup</code>
           <button type="button" class="copy-mini" data-copy-id="install-cmd">copy</button>
         </div>
-        <a class="btn btn-primary" href="/play">Larp in browser</a>
+        <a class="btn btn-primary" href="/play">Find the blocked agent</a>
         <a class="btn btn-ghost" href="/docs/">Read the docs</a>
         <a class="btn btn-ghost" href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
       </div>
@@ -101,7 +101,7 @@
         <article class="card cy">
           <p class="eyebrow">03 / Zero glowie bloat</p>
           <h3>Real TTY, zero spyware</h3>
-          <p>No login wall, no cloud sync, no glowie telemetry. Pane titles do send your prompt to a summarizer model (your API key or <code>claude -p</code>); set <code>providers = ["heuristic"]</code> to keep them offline. Every pane is a real TTY with real <code>Ctrl+Z</code> job control, real scrollback, and isolated git worktrees. Pure Python 3.11+ standard library and zero third-party deps, because dragging half of npm onto your machine to tile six shells is low-IQ.</p>
+          <p>No login wall, no cloud sync, no glowie telemetry. Titles use offline keywords by default. If you enable a model, it receives prompt text. Existing provider settings stay put. Every pane is a real TTY with real <code>Ctrl+Z</code> job control, real scrollback, and isolated git worktrees. Pure Python 3.11+ standard library and zero third-party deps, because dragging half of npm onto your machine to tile six shells is low-IQ.</p>
         </article>
       </div>
     </section>
@@ -122,7 +122,7 @@
           <source src="/media/grid.mp4" type="video/mp4">
         </video>
         <figcaption class="win-cap">
-          <strong>Real 6-up Zellij grid, no fake mockup.</strong> Top-middle finished and went cool-white <code>READY</code>. Bottom-middle is cooked on a pytest prompt screaming <code>WAIT</code>. Too scared to install yet? <a href="/play">Larp in the browser simulator</a>.
+          <strong>Real 6-up Zellij grid, no fake mockup.</strong> Top-middle finished and went cool-white <code>READY</code>. Bottom-middle is cooked on a pytest prompt screaming <code>WAIT</code>. <a href="/play">Try the grid in your browser</a>, then copy the setup command.
         </figcaption>
       </figure>
     </section>
@@ -207,26 +207,24 @@
         <h2>Fix your chopped setup in 3 steps</h2>
         <span class="cmd">:!mog init</span>
       </div>
-      <p class="sec-intro">Needs macOS or Linux, Python 3.11+, and <a href="https://zellij.dev" rel="noopener">Zellij</a>. Homebrew pulls Zellij for you, so drop the excuses.</p>
+      <p class="sec-intro">Bring an agent CLI on macOS or Linux. Homebrew pulls in Python and <a href="https://zellij.dev" rel="noopener">Zellij</a>. Preview setup with <code>mog setup --dry-run</code>.</p>
 
       <div class="steps">
         <div class="step">
           <div class="step-head">
-            <div class="step-title"><span class="step-num">01</span><span class="step-name">Install panemog and wire the hooks</span></div>
+            <div class="step-title"><span class="step-num">01</span><span class="step-name">Detect agents, install hooks and launch</span></div>
             <button type="button" class="copy-mini" data-copy-pre>copy</button>
           </div>
-          <pre><code>brew install jcpsimmons/tap/panemog
-mog init &amp;&amp; mog install
-mog setup-zellij                <span class="c-com"># Alt+Shift keybinds so you stop touching the mouse</span></code></pre>
+          <pre><code>brew install jcpsimmons/tap/panemog &amp;&amp; mog setup</code></pre>
         </div>
 
         <div class="step">
           <div class="step-head">
-            <div class="step-title"><span class="step-num">02</span><span class="step-name">Boot the 6-up grid</span></div>
+            <div class="step-title"><span class="step-num">02</span><span class="step-name">Return or share your grid</span></div>
             <button type="button" class="copy-mini" data-copy-pre>copy</button>
           </div>
           <pre><code>mog                             <span class="c-com"># 3x2 grid (re-attach any time, zero tab-hunting)</span>
-mog --agents claude:4,codex:2   <span class="c-com"># custom row mix when one harness is acting mid</span>
+mog share                       <span class="c-com"># playable grid link with fictional tasks</span>
 mog --new                       <span class="c-com"># second session for full gooning throughput</span></code></pre>
         </div>
 
@@ -331,7 +329,7 @@ git clone https://github.com/jcpsimmons/panemog.git ~/github/panemog &amp;&amp; 
 nix run github:jcpsimmons/panemog
 
 <span class="c-com"># uv tool</span>
-uv tool install git+https://github.com/jcpsimmons/panemog.git &amp;&amp; mog init &amp;&amp; mog install</code></pre>
+uv tool install git+https://github.com/jcpsimmons/panemog.git &amp;&amp; mog setup</code></pre>
         </div>
       </details>
 
@@ -339,7 +337,7 @@ uv tool install git+https://github.com/jcpsimmons/panemog.git &amp;&amp; mog ini
         <summary>Under the hood: ~30 ms hooks, summarizers, and aura-farming filth</summary>
         <div class="fold-body">
           <p><strong>Slim hook dispatch.</strong> Claude Code, Codex, and agy lifecycle hooks route through <code>panemog.entry</code> (~30 ms) only when <code>ZELLIJ_PANE_ID</code> is set. Regular shells stay clean.</p>
-          <p><strong>Background task titles.</strong> Detached workers hit OpenRouter, Vercel AI Gateway, OpenAI, Anthropic, <code>claude -p</code>, your local OpenAI-compatible rig, or an offline keyword heuristic for air-gapped sigma mode.</p>
+          <p><strong>Background task titles.</strong> Offline keywords by default. Opt into OpenRouter, Vercel AI Gateway, OpenAI, Anthropic, <code>claude -p</code>, your local OpenAI-compatible rig.</p>
           <p><strong>Terminal extras.</strong> WezTerm right-click <code>/clear</code> (<code>mog setup-wezterm</code>), hover-to-focus plus Wispr Flow auto-Enter (<code>mog mouse</code>), livestream secret redaction (<code>mog redact on</code>), and a bundled 475-pony startup splash.</p>
         </div>
       </details>

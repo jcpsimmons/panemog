@@ -869,3 +869,54 @@ body.simple .hook + .pitch { font-size: 1.25rem; font-weight: 500; color: var(--
   color: #ffe838;
   font-size: 0.78rem;
 }
+
+/* Browser challenge and setup */
+.play #demo { margin: 1rem auto 3rem; max-width: 68rem; }
+.play .play-intro { max-width: none; margin: 0; }
+.play-label { color: var(--agy); font: .84rem var(--code); }
+.play h1 { font-size: clamp(1.55rem, 4vw, 2.6rem); line-height: 1.2; margin: .4rem 0 1rem; }
+.play .sim, .play .sim-btn { font-family: var(--code); }
+.play .sim-btn { min-height: 2.3rem; font-size: .84rem; padding: .45rem .8rem; }
+.play .primary { background: var(--agy); color: var(--ink); border-color: var(--agy); font-weight: bold; }
+.play .primary:hover { background: white; }
+.play kbd { border: 1px solid currentColor; padding: 0 .3rem; margin-left: .4rem; }
+.jump-bar, .grid-tools, .setup-line { display: flex; gap: .6rem 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: .75rem; font: .95rem var(--sans); }
+.jump-bar { background: #101719; }
+#jump-result { flex: 1 1 16rem; }
+.play .sim-cmd, .setup code, #copy-status { overflow-wrap: anywhere; }
+.play .zstage { min-height: 0; }
+.play .zpane, .play .zpane-head, .play .zpane-body { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.play .zpane.is-focused { outline: 2px solid var(--agy); outline-offset: 1px; }
+.zgrid-row.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.zgrid-row.cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.play .zgrid-row:is(.cols-4,.cols-5,.cols-6) :is(.zpane-age,.zpane-branch,.state-tag) { display: none; }
+.play details { border-top: 1px solid var(--rule); font-size: .86rem; }
+.play details p, .play summary { margin: 0; padding: .65rem .8rem; }
+.play summary { cursor: pointer; color: var(--agy); }
+.play .setup h2 { font: 1.6rem var(--mono); margin: 1.3rem 0 .4rem; }
+.play .setup p { margin: .45rem 0; font-size: .92rem; }
+.setup-line { background: #101010; border-left: 2px solid var(--rule); margin: .6rem 0; }
+.setup-line code { flex: 1 1 26rem; font: .84rem/1.6 var(--code); color: var(--codex); }
+.setup-line button { min-width: 14rem; }
+#copy-status { color: var(--agy); }
+#link-warning { color: var(--claude); }
+@media (max-width: 56rem) {
+  .play .zgrid-row:is(.cols-4,.cols-5,.cols-6) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .play .zpane-branch, .play .zpane-age, .play .state-tag { display: none; }
+}
+@media (max-width: 44rem) {
+  .play { --gutter: .75rem; }
+  .play .topbar nav { font-size: .88rem; gap: .7rem; }
+  .play #demo { margin-top: .25rem; }
+  .play .zgrid-frame:not(.cols-1) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+  .play .zgrid-frame.rows-mode { padding: .45rem; }
+  .play .zgrid-frame .zgrid-row { display: contents; }
+  .play .zpane { min-height: 5.2rem; }
+  .play .zpane-body .detail, .play .tabs { display: none; }
+  .play .zpane-head, .play .zpane-body { font-size: .7rem; }
+  .play .sim-btn { padding: .4rem .6rem; min-height: 2.5rem; }
+  .play .sim-group { gap: .18rem; }
+  .play .sim-label { display: none; }
+  #jump-result { order: 3; flex-basis: 100%; }
+  .setup-line button { width: 100%; }
+}

@@ -8,19 +8,21 @@ Full docs, one page per feature plus a CLI reference generated from the code: [p
 
 ![Six agents in a 3x2 grid, each pane titled with its task; one flashes READY when it finishes and one flashes WAIT on a permission prompt](docs/media/grid.gif)
 
-Try it in the [browser simulator](https://panemog.pdl.wtf/play) first, or watch the [walkthrough on YouTube](https://youtu.be/EMe1j1Km58E).
+[Find the blocked agent in your browser](https://panemog.pdl.wtf/play) with one keystroke, or watch the [walkthrough on YouTube](https://youtu.be/EMe1j1Km58E).
 
 ## Install
 
-Homebrew on macOS or Linux (it pulls in Zellij and Python):
+On macOS or Linux, install at least one agent CLI first. Homebrew pulls in Zellij and Python.
 
 ```sh
-brew install jcpsimmons/tap/panemog
-mog init && mog install
-mog
+brew install jcpsimmons/tap/panemog && mog setup
 ```
 
-`mog init` writes `~/.config/panemog/config.toml` and builds your grid from the agent CLIs it finds installed. `mog install` adds panemog's hooks to your Claude Code, Codex, and agy settings and keeps every hook you already have. To undo it, `mog uninstall` removes only panemog's hooks. Nix, uv, and install-from-clone are in the [guide](docs/guide.md#install).
+`mog setup` detects your agents, recommends a grid, installs the hooks for supported agents in it and launches Zellij. It keeps your existing config and hooks. Preview with `mog setup --dry-run` or remove Panemog's hooks with `mog uninstall`. See the [guide](docs/guide.md#install) for Nix, uv and clone installs.
+
+## Share your grid
+
+Run `mog share` to print a [playable layout](https://panemog.pdl.wtf/play#agents=claude:4,codex:2&cols=3). Anyone with the link can try the grid and copy its setup command. The link carries agent types and layout only. The simulator supplies fictional tasks.
 
 ## Three commands
 
@@ -42,14 +44,7 @@ When something looks cooked, `mog doctor --fix` checks Zellij, the hooks, and yo
 
 ## Privacy
 
-Panemog has no telemetry, no account, and no server of its own. To write pane titles, though, it sends your prompt text to a model by default. It tries OpenRouter, Vercel AI Gateway, OpenAI, and Anthropic if the matching API key is set in your environment, then the `claude` CLI if it's installed, then an offline keyword heuristic. The first request holds the first 1,000 characters of your prompt and the current folder's name. Later ones hold the newest prompt, the current title, and up to 4 earlier prompts from that pane (300 characters each). Agent output and files are never read for this, so they only go out if you paste them into a prompt.
-
-To keep titles fully offline, change `providers` in the `[summarizer]` section that `mog init` wrote to `~/.config/panemog/config.toml`:
-
-```toml
-[summarizer]
-providers = ["heuristic"]
-```
+Panemog has no telemetry or account. Titles use local keywords by default. Existing configs with explicit providers keep them. If you enable model titles, the provider can receive prompt text and the folder name. To keep titles offline, set `providers = ["heuristic"]` in the existing `[summarizer]` section of `~/.config/panemog/config.toml`.
 
 Full details, including a local-model option, are in the [guide](docs/guide.md#privacy-and-network-use).
 

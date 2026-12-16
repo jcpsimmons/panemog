@@ -40,7 +40,7 @@ How pane titles are written. Providers are tried in order and the first one with
 
 | Key | Default | Meaning |
 |---|---|---|
-| `providers` | `["openrouter","ai_gateway","openai","anthropic","claude_cli","heuristic"]` | Provider order. Add `"custom"` to use the custom endpoint below. |
+| `providers` | `["heuristic"]` | Offline titles. Explicit provider lists are tried in order. Add `"custom"` to use the custom endpoint below. |
 | `max_words` | `3` | Words in a title. |
 | `max_chars` | `24` | Character cap on a title. |
 | `openrouter_model` | `"google/gemini-2.5-flash-lite"` | Model for the `openrouter` provider. |

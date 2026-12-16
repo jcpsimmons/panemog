@@ -23,14 +23,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "inject_agent_context": True,
     },
     "summarizer": {
-        "providers": [
-            "openrouter",
-            "ai_gateway",
-            "openai",
-            "anthropic",
-            "claude_cli",
-            "heuristic",
-        ],
+        "providers": ["heuristic"],
         "max_words": 3,
         "max_chars": 24,
         "openrouter_model": "google/gemini-2.5-flash-lite",
@@ -195,8 +188,8 @@ splash_duration = 1.6    # seconds for fullscreen animated PANEMOG intro splash
 inject_agent_context = true  # tiny (~55-tok) panemog pointer on agent launch; `mog context-inject off` disables
 
 [summarizer]
-# Tried in order until one succeeds (first provider with valid credentials wins).
-providers = ["openrouter", "ai_gateway", "openai", "anthropic", "claude_cli", "heuristic"]
+# Offline by default. To send prompts to a model for titles, use e.g. ["openai", "heuristic"].
+providers = ["heuristic"]
 max_words = 3
 max_chars = 24
 openrouter_model = "google/gemini-2.5-flash-lite"

@@ -193,6 +193,7 @@ class DoctorTests(unittest.TestCase):
                 save_pane_state("panemog", "0", {"pane_id": "0", "agent": "agy", "status": "idle"})
                 save_pane_state("panemog", "1", {"pane_id": "1", "agent": "claude", "status": "idle"})
                 cfg = load_config(cfg_file)
+                cfg["summarizer"]["providers"] = ["openrouter", "heuristic"]
                 with (
                     mock.patch("panemog.doctor.check_zellij", return_value=("/opt/homebrew/bin/zellij", "zellij 0.41.2")),
                     mock.patch("panemog.doctor.check_ponysay_bundle", return_value=("bundled", "ponysay renderer, 475 ponies")),
@@ -553,6 +554,7 @@ class DoctorTests(unittest.TestCase):
                 secret = f"secret-{provider}-token"
                 with mock.patch.dict(os.environ, self._clean_env(root, {env_var: secret}), clear=False):
                     cfg = load_config(root / "missing.toml")
+                    cfg["summarizer"]["providers"] = [provider, "heuristic"]
                     with (
                         mock.patch("panemog.doctor.check_zellij", return_value=("/usr/bin/zellij", "0.41.2")),
                         mock.patch("panemog.doctor.list_panes", return_value=[]),

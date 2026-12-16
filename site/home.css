@@ -553,7 +553,7 @@ details.fold .fold-body pre {
   .hero { padding: 24px 0 22px; }
   .stats { grid-template-columns: 1fr; }
   .install-pill { width: 100%; justify-content: space-between; font-size: 13.5px; }
-  .install-pill code { font-size: 13.5px; }
+  .install-pill code { font-size: 13.5px; white-space: normal; overflow-wrap: anywhere; }
   .btn { width: 100%; }
   .win-bar { font-size: 12px; flex-wrap: wrap; }
   tbody td, tbody th, thead th { padding: 10px 10px; font-size: 14px; }

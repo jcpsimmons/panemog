@@ -232,6 +232,7 @@ _mog() {
     'rename:Lock a manual title on a pane'
     'pin:Lock a manual title on a pane'
     'unpin:Unlock a pane manual title'
+    'share:Print a simulator link for your active or configured grid'
     'balance:Fix chopped pane geometry into clean equal rows'
     'refresh:Re-apply titles and color settings across open panes'
     'top:Live interactive TUI command deck to hold frame across all panes'
@@ -272,6 +273,7 @@ _mog() {
     'setup-wezterm:Configure ~/.wezterm.lua for right-click /clear inside Zellij panes'
     'doctor:Check whether Zellij, hooks, watcher, and config are holding frame or cooked'
     'status:Show active grid panes and task titles'
+    'setup:Detect agents, set up hooks and launch the grid'
     'init:Write default ~/.config/panemog/config.toml'
     'install:Install agent hooks for agy, claude, and codex'
     'uninstall:Remove panemog hooks'
@@ -465,6 +467,13 @@ _mog() {
             '(-h --help)'{-h,--help}'[Show help]' \
             '(-p --pane)'{-p,--pane}'[Target Zellij pane ID]:pane id:' \
             '(-s --session)'{-s,--session}'[Zellij session name]:session:_mog_sessions' \
+            '--config[Path to config.toml]:config file:_files'
+          ;;
+        share)
+          _arguments \
+            '(-h --help)'{-h,--help}'[Show help]' \
+            '--agents[Agent grid spec]:agents:' \
+            '--cols[Reflow the preview]:columns:(1 2 3 4 5 6)' \
             '--config[Path to config.toml]:config file:_files'
           ;;
         balance)
@@ -835,6 +844,14 @@ _mog() {
             '--once[Render one snapshot and exit]' \
             '--keep-open[Stay open after focusing a pane]' \
             '--config[Path to config.toml]:config file:_files'
+          ;;
+        setup)
+          _arguments \
+            '(-h --help)'{-h,--help}'[Show help]' \
+            '--agents[Agent grid spec]:agents:' \
+            '--cols[Columns for --agents]:columns:' \
+            '--config[Path to config.toml]:config file:_files' \
+            '--dry-run[Preview setup without writing or launching]'
           ;;
         init)
           _arguments \

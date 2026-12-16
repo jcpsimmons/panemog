@@ -78,6 +78,9 @@
 
   if (gridEl) {
     var AGENT_META = {
+      opencode: { emoji: '🟣', ascii: 'OC' },
+      cursor: { emoji: '🔷', ascii: 'CUR' },
+      grok: { emoji: '⚡', ascii: 'GRK' },
       agy: { emoji: '\ud83d\udd35', ascii: 'AGY' },
       claude: { emoji: '\ud83d\udfe0', ascii: 'CC' },
       codex: { emoji: '\ud83d\udfe2', ascii: 'CDX' }
@@ -87,7 +90,7 @@
     var PRESETS = {
       '3x2': {
         cols: 3,
-        cmd: 'mog  # 6-up grid + click-only light attention',
+        cmd: 'mog --agents agy:3,claude:3 --cols 3',
         panes: [
           { id: 0, agent: 'agy', status: 'working', title: 'stripe webhook fix', branch: 'feat-pay*', age: '42s', prompt: '> retry idempotency key', detail: 'editing webhooks.py' },
           { id: 1, agent: 'agy', status: 'done', title: 'oauth token cache', branch: '', age: '1m', prompt: '> tests passed (14/14)', detail: 'cool white READY until you click' },
@@ -98,14 +101,14 @@
         ]
       },
       '5up': {
-        rows: [2, 3],
-        cmd: 'mog balance  # 5 panes -> 2 + 3 equal rows',
+        cols: 3,
+        cmd: 'mog --agents agy:2,claude:3 --cols 3',
         panes: [
-          { id: 0, agent: 'agy', status: 'working', title: 'stripe webhook fix', branch: 'feat-pay*', age: '42s', prompt: '> retry idempotency key', detail: 'top row (50%)' },
+          { id: 0, agent: 'agy', status: 'working', title: 'stripe webhook fix', branch: 'feat-pay*', age: '42s', prompt: '> retry idempotency key', detail: 'top row (33%)' },
           { id: 1, agent: 'agy', status: 'done', title: 'oauth token cache', branch: '', age: '1m', prompt: '> tests passed (14/14)', detail: 'cool white READY (50%)' },
-          { id: 2, agent: 'claude', status: 'idle', title: 'pharmacist call mvp', branch: '', age: '6m', prompt: '> bridge verified', detail: 'bottom row (33%)' },
+          { id: 2, agent: 'claude', status: 'idle', title: 'pharmacist call mvp', branch: '', age: '6m', prompt: '> bridge verified', detail: 'top row (33%)' },
           { id: 3, agent: 'claude', status: 'waiting', title: 'approve bash', branch: '', age: '18s', prompt: '? run pytest -q', detail: 'warm white WAIT ! (33%)' },
-          { id: 4, agent: 'claude', status: 'working', title: 'zellij layout kdl', branch: '', age: '12s', prompt: '> updating layout.py', detail: 'bottom row (33%)' }
+          { id: 4, agent: 'claude', status: 'working', title: 'zellij layout kdl', branch: '', age: '12s', prompt: '> updating layout.py', detail: 'bottom row (50%)' }
         ]
       },
       '2x2': {
@@ -152,26 +155,110 @@
     var wisprCursor = 0;
     var wisprTimers = [];
     var splashTimers = [];
-    var nextPaneId = 10;
+    var nextPaneId = 12;
+    var jumpResult = d.getElementById('jump-result');
+    var setupCommand = d.getElementById('setup-command');
+    var gridLink;
+
+    // Only a fixed grammar reaches the simulator. Rebuild shell commands from
+    // validated pane data, never by pasting the fragment into a command.
+    function sharedLayout(hash) {
+      if (hash.length > 160) { return null; }
+      var match = /^#agents=([a-z0-9:,]+)&cols=([1-6])$/.exec(hash);
+      if (!match) { return null; }
+      var parts = match[1].split(',');
+      var agents = [];
+      for (var i = 0; i < parts.length; i++) {
+        var group = /^([a-z]+):([1-9]|1[0-2])$/.exec(parts[i]);
+        if (!group || !Object.prototype.hasOwnProperty.call(AGENT_META, group[1])) { return null; }
+        var count = Number(group[2]);
+        if (agents.length + count > 12) { return null; }
+        while (count--) { agents.push(group[1]); }
+      }
+      var sample = PRESETS['3x2'].panes;
+      var panes = agents.map(function (agent, index) {
+        var template = index === Math.min(4, agents.length - 1) ? sample[4] : sample[index % 4];
+        return Object.assign({}, template, { id: index, agent: agent });
+      });
+      return { cols: Number(match[2]), panes: panes };
+    }
+
+    function gridSpec() {
+      var groups = [];
+      panesState.forEach(function (pane) {
+        var last = groups[groups.length - 1];
+        if (last && last.name === pane.agent) { last.count++; }
+        else { groups.push({ name: pane.agent, count: 1 }); }
+      });
+      return groups.map(function (group) { return group.name + ':' + group.count; }).join(',');
+    }
+
+    function updateSetup() {
+      var spec = gridSpec();
+      var cols = Math.min(panesState.length, PRESETS[currentLayout].cols);
+      setupCommand.textContent = d.getElementById('auto-command').textContent + ' --agents ' + spec + ' --cols ' + cols;
+      gridLink = window.location.origin + '/play#agents=' + spec + '&cols=' + cols;
+    }
+
+    function resetLayout(layout) {
+      clearTimers(wisprTimers);
+      closePopup(true);
+      zoomedIdx = null;
+      focusedIdx = 0;
+      currentLayout = layout;
+      var preset = PRESETS[layout];
+      panesState = preset.panes.map(function (p) { return Object.assign({}, p); });
+      d.querySelectorAll('[data-sim-layout]').forEach(function (b) {
+        b.setAttribute('aria-pressed', String(b.getAttribute('data-sim-layout') === layout));
+      });
+      if (jumpResult) {
+        jumpResult.textContent = 'Press N or tap mog next to jump straight to the WAIT prompt.';
+        d.getElementById('copy-status').textContent = '';
+      }
+      setCmdText('mog --agents ' + gridSpec() + ' --cols ' + preset.cols);
+      renderGrid();
+    }
+
+    function loadGridLink() {
+      var layout = sharedLayout(window.location.hash);
+      d.getElementById('link-warning').hidden = !window.location.hash || !!layout;
+      if (layout) { PRESETS.shared = layout; }
+      resetLayout(layout ? 'shared' : '3x2');
+    }
+
+    if (setupCommand) {
+      window.addEventListener('hashchange', loadGridLink);
+      d.getElementById('replay').addEventListener('click', function () { resetLayout(currentLayout); });
+      ['copy-grid', 'copy-auto', 'copy-link'].forEach(function (id) {
+        var button = d.getElementById(id);
+        var label = button.textContent;
+        var timer;
+        button.addEventListener('click', function () {
+          var value = id === 'copy-link' ? gridLink :
+            (id === 'copy-grid' ? setupCommand : d.getElementById('auto-command')).textContent;
+          var status = d.getElementById('copy-status');
+          copyText(value).then(function () {
+            button.textContent = 'Copied!';
+            status.textContent = id === 'copy-link' ? 'Grid link copied.' : 'Setup command copied.';
+            clearTimeout(timer);
+            timer = setTimeout(function () { button.textContent = label; status.textContent = ''; }, 1800);
+          }, function () {
+            status.textContent = 'Copy manually: ' + value;
+            status.scrollIntoView({ block: 'nearest' });
+          });
+        });
+      });
+    }
 
     function clearTimers(list) {
       while (list.length) { clearTimeout(list.pop()); }
     }
 
     function computeRowGroups(count) {
-      if (count <= 0) { return []; }
-      if (count <= 3) { return [count]; }
-      if (count === 4) { return [2, 2]; }
-      if (count === 5) { return [2, 3]; }
-      if (count === 6) { return [3, 3]; }
+      // Match config.parse_agents_spec when --cols is passed.
+      var cols = PRESETS[currentLayout].cols;
       var rows = [];
-      var rem = count;
-      while (rem > 0) {
-        var take = Math.min(3, rem);
-        if (rem === 4) { take = 2; }
-        rows.push(take);
-        rem -= take;
-      }
+      for (var i = 0; i < count; i += cols) { rows.push(Math.min(cols, count - i)); }
       return rows;
     }
 
@@ -271,11 +358,27 @@
         } else if (pane.status === 'waiting') {
           pane.status = 'working';
           pane.age = '1s';
+          pane.prompt = '> running pytest -q';
           pane.detail = 'approved prompt, resumed turn';
+          if (jumpResult) {
+            jumpResult.textContent = 'Pane ' + (idx + 1) + ' is working again. ';
+            var setupLink = d.createElement('button');
+            setupLink.type = 'button';
+            setupLink.className = 'sim-btn primary';
+            setupLink.textContent = 'Get this grid';
+            setupLink.addEventListener('click', function () {
+              d.getElementById('setup').scrollIntoView({ block: 'center' });
+              d.getElementById('copy-grid').focus({ preventScroll: true });
+            });
+            jumpResult.appendChild(setupLink);
+          }
           SFX.tick();
           setCmdText('approved waiting prompt -> pane ' + (idx + 1) + ' working');
         } else {
           pane.status = 'waiting';
+          if (jumpResult) {
+            jumpResult.textContent = 'Press N or tap mog next to jump to a WAIT prompt.';
+          }
           pane.age = '2s';
           if (pane.status === 'waiting' && pane.title === 'new session') { pane.title = 'approve bash'; }
           pane.prompt = '? run pytest -q';
@@ -303,6 +406,7 @@
     }
 
     function renderGrid() {
+      if (setupCommand) { updateSetup(); }
       gridEl.setAttribute('data-tint', tintOn ? 'on' : 'off');
       var counts = { working: 0, done: 0, waiting: 0, idle: 0, fresh: 0 };
       gridEl.innerHTML = '';
@@ -313,17 +417,13 @@
         counts[zPane.status] = 1;
         gridEl.appendChild(makePaneEl(zPane, zoomedIdx, true));
       } else {
-        var preset = PRESETS[currentLayout];
-        var rowGroups = (preset && preset.rows && panesState.length === preset.panes.length)
-          ? preset.rows
-          : computeRowGroups(panesState.length);
-
-        if (rowGroups.length > 1 || (preset && preset.rows)) {
+        var rowGroups = computeRowGroups(panesState.length);
+        if (rowGroups.length > 1 || rowGroups[0] > 3) {
           gridEl.className = 'zgrid-frame rows-mode';
           var cursor = 0;
           rowGroups.forEach(function (rowCols) {
             var rowEl = d.createElement('div');
-            rowEl.className = 'zgrid-row cols-' + Math.min(4, rowCols);
+            rowEl.className = 'zgrid-row cols-' + rowCols;
             for (var i = 0; i < rowCols && cursor < panesState.length; i++) {
               var pane = panesState[cursor];
               counts[pane.status] = (counts[pane.status] || 0) + 1;
@@ -342,6 +442,11 @@
         }
       }
 
+      if (jumpResult) {
+        var waiting = panesState.filter(function (pane) { return pane.status === 'waiting'; }).length;
+        d.getElementById('challenge-title').textContent = waiting === 1 ? 'One agent needs permission.' :
+          (waiting ? waiting + ' agents need permission.' : 'No agents waiting for permission.');
+      }
       if (tabLabelEl) {
         tabLabelEl.textContent = 'Zellij (panemog) | Tab #1' + (zoomedIdx !== null ? ' [FULLSCREEN]' : '');
       }
@@ -910,21 +1015,16 @@
         if (head) { head.innerHTML = formatTitle(pane, flashOn); }
       });
     }
-    setInterval(tickFlash, 700);
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      flashOn = true;
+    } else {
+      setInterval(tickFlash, 700);
+    }
 
     Array.prototype.forEach.call(d.querySelectorAll('[data-sim-layout]'), function (btn) {
       btn.addEventListener('click', function () {
-        closePopup(true);
-        zoomedIdx = null;
-        focusedIdx = 0;
-        currentLayout = btn.getAttribute('data-sim-layout');
-        panesState = PRESETS[currentLayout].panes.map(function (p) { return Object.assign({}, p); });
-        Array.prototype.forEach.call(d.querySelectorAll('[data-sim-layout]'), function (b) {
-          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
-        });
         SFX.balanceSnap();
-        setCmdText(PRESETS[currentLayout].cmd);
-        renderGrid();
+        resetLayout(btn.getAttribute('data-sim-layout'));
       });
     });
 
@@ -992,11 +1092,17 @@
         }
         if (picked !== -1) {
           focusedIdx = picked;
+          zoomedIdx = null;
+          if (jumpResult) {
+            jumpResult.textContent = 'Pane ' + (picked + 1) + ' (' + panesState[picked].agent + ') ' +
+              (panesState[picked].status === 'waiting' ? 'needs permission. Click the pane to approve the simulated request.' : 'is ' + panesState[picked].status + '.');
+          }
           if (panesState[picked].status === 'done') { panesState[picked].status = 'idle'; SFX.clickClear(); }
           else { SFX.waitingAlert(); }
           setCmdText('mog next -> jumped to pane ' + (picked + 1) + ' (' + panesState[picked].title + ')');
           renderGrid();
-        }
+          if (jumpResult) { gridEl.querySelector('.is-focused').focus(); }
+        } else if (jumpResult) { jumpResult.textContent = 'No agent needs you. Reset to try again.'; }
       });
     }
 
@@ -1040,7 +1146,7 @@
     if (addBtn) {
       addBtn.addEventListener('click', function () {
         closePopup(true);
-        if (panesState.length >= 8) { SFX.tick(1.5, 0.04, 0.14); setCmdText('max 8 panes in web preview'); return; }
+        if (panesState.length >= 12) { SFX.tick(1.5, 0.04, 0.14); setCmdText('max 12 panes in web preview'); return; }
         nextPaneId += 1;
         var n = nextPaneId;
         panesState.push({
@@ -1104,7 +1210,7 @@
       else if (e.key === 'i') { openPopup('inbox'); }
       else if (e.key === 'f') { openPopup('focus'); }
       else if (e.key === 'd') { openPopup('diverge'); }
-      else if (e.key === 'n' && nextBtn) { nextBtn.click(); }
+      else if (e.key.toLowerCase() === 'n' && nextBtn) { nextBtn.click(); }
       else if (e.key === 's') { playSplashIntro(); }
     });
 
@@ -1206,7 +1312,8 @@
       }).observe(simEl);
     }
 
-    if (simEl && simEl.getAttribute('data-start') === 'free') { enterFree(); } else { enterStory(); }
+    if (setupCommand) { loadGridLink(); }
+    else if (simEl && simEl.getAttribute('data-start') === 'free') { enterFree(); } else { enterStory(); }
   }
 
   /* ---------- mobile menu ---------- */
