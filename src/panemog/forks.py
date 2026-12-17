@@ -99,6 +99,7 @@ def is_registered(session_id: str) -> bool:
     return bool(session_id) and session_id in load_registry()
 
 
+_UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _SID_FIELD_RE = re.compile(r'"session_?[iI]d"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"')
 
 
@@ -114,7 +115,16 @@ def fork_source_ids(transcript_path: str, own_sid: str, max_bytes: int = 4_000_0
         sid = m.group(1)
         if sid != own_sid:
             counts[sid] = counts.get(sid, 0) + 1
-    return sorted(counts, key=lambda k: -counts[k])
+    ranked = sorted(counts, key=lambda k: -counts[k])
+    # Newer Claude Code rewrites every sessionId field in the fork's copy to the fork's
+    # own ID. The parent's ID still appears elsewhere (tool-result paths, attachment
+    # IDs such as "local_<id>"), so fall back to any other session-shaped ID.
+    loose: dict[str, int] = {}
+    for m in _UUID_RE.finditer(text):
+        sid = m.group(0)
+        if sid != own_sid and sid not in counts:
+            loose[sid] = loose.get(sid, 0) + 1
+    return ranked + sorted(loose, key=lambda k: -loose[k])
 
 
 def find_claude_pane(session_ids: list[str], list_states_fn: Any = None) -> dict[str, Any] | None:

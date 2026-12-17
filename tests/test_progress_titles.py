@@ -165,5 +165,28 @@ class ShiftPromptTests(unittest.TestCase):
         self.assertIn("OVERALL task", seen["prompt"])
 
 
+class ForkSourceTests(unittest.TestCase):
+    def test_finds_parent_when_fork_rewrote_session_ids(self) -> None:
+        from panemog.forks import find_claude_pane, fork_source_ids
+
+        own = "77467681-3328-4e4a-8318-93ddbfe67dca"
+        parent = "8b1fee30-01c0-4883-b38f-cc120c1f2f84"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "fork.jsonl"
+            _write_transcript(
+                path,
+                [
+                    {"type": "mode", "sessionId": own},
+                    {"type": "attachment", "sessionId": own, "id": f"local_skills_{parent}"},
+                    {"type": "user", "sessionId": own, "message": {"role": "user", "content": f"/tmp/x/{parent}/a.png"}},
+                ],
+            )
+            ids = fork_source_ids(str(path), own)
+            self.assertEqual(ids[0], parent)
+            states = [{"agent": "claude", "session_id": parent, "pane_id": "10", "session": "grid"}]
+            found = find_claude_pane(ids, list_states_fn=lambda _s: states)
+            self.assertEqual(found["pane_id"], "10")
+
+
 if __name__ == "__main__":
     unittest.main()
