@@ -4,6 +4,11 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-17
+
+### Fixed
+- Claude Code `/fork <text>` opens its pane again. Newer Claude Code versions rewrite every session ID in the fork's transcript copy, so panemog couldn't find the source pane and opened nothing. It now finds the parent through the other places its ID still appears.
+
 ## [0.9.0] - 2026-12-17
 
 ### Added
