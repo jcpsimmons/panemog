@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from panemog import progress
 from panemog.history import record_state_event
 from panemog.hooks import (
     _begin_flash,
@@ -23,6 +24,7 @@ from panemog.hooks import (
     _should_spawn_worker,
     _spawn_flasher,
     _spawn_worker,
+    _task_goal,
 )
 from panemog.state import delete_pane_state, load_pane_state, save_pane_state
 from panemog.summarizer import clean_words
@@ -379,6 +381,7 @@ def handle_codex_hook(
         wait_since = state.get("status_since")
         was_alert = was_waiting or bool(state.get("flash_token"))
         _clear_flash(state)
+        progress.clear(state)
         now = time.time()
         transition_status(state, "working", now=now)
         if not _is_title_locked(state) and (
@@ -397,6 +400,7 @@ def handle_codex_hook(
             state["job"] = {
                 "prompt": prompt[:1000],
                 "history": history[-4:],
+                "goal": _task_goal(state, prompt),
                 "title": state["title"] if state.get("title_source") == "llm" else "",
                 "cwd": cwd,
                 "session_id": sid,
@@ -428,11 +432,18 @@ def handle_codex_hook(
         return
 
     if event in ("PreToolUse", "PostToolUse"):
+        progress_changed = progress.update_state(state, _first_str(payload, "transcript_path", "transcriptPath"))
         if (
             state.get("status") == "working"
             and state.get("title")
             and not state.get("flash_token")
         ):
+            if progress_changed:
+                save_pane_state(session, pane_id, state)
+                apply_pane_appearance(
+                    cfg, session, pane_id, _AGENT, "working", state["title"],
+                    cwd=str(state.get("cwd") or cwd),
+                )
             return
         was_waiting = state.get("status") == "waiting"
         wait_since = state.get("status_since")
@@ -481,6 +492,7 @@ def handle_codex_hook(
         was_active = state.get("status") in ("working", "waiting")
         prev_since = state.get("status_since")
         was_alert = state.get("status") == "waiting" or bool(state.get("flash_token"))
+        progress.clear(state)
         now = time.time()
         transition_status(state, "idle", now=now)
         if not state.get("title"):

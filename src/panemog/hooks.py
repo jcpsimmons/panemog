@@ -13,6 +13,7 @@ from typing import Any
 
 from panemog.attention import should_highlight_pane
 from panemog.config import get_agent_config, load_config
+from panemog import progress
 from panemog.history import record_state_event
 from panemog.state import delete_pane_state, load_pane_state, log, save_pane_state
 from panemog.summarizer import clean_words
@@ -149,6 +150,15 @@ def _should_spawn_worker(state: dict[str, Any], prompt: str) -> bool:
     if state.get("title_source") != "llm":
         return len(prompt) >= 4
     return len(prompt) >= 15
+
+
+def _task_goal(state: dict[str, Any], prompt: str) -> str:
+    """The request that started the pane's current overall task (kept for titles)."""
+    goal = str(state.get("goal") or "")
+    if not goal and prompt and not _is_ignored_slash_command(prompt):
+        goal = prompt[:600]
+        state["goal"] = goal
+    return goal
 
 
 def _spawn_worker(panemog_cmd: str, session: str, pane_id: str) -> None:
@@ -419,6 +429,7 @@ def handle_agy_hook(
                 state["job"] = {
                     "prompt": prompt[:1000],
                     "history": history[-4:],
+                    "goal": _task_goal(state, prompt),
                     "title": state["title"] if state.get("title_source") == "llm" else "",
                     "cwd": cwd,
                     "session_id": conv_id,
@@ -558,6 +569,8 @@ def handle_claude_hook(
         ):
             return
     elif sid and not forks.is_registered(sid):
+        if os.environ.get("CLAUDE_CODE_ENTRYPOINT", "").startswith("sdk"):
+            return  # a headless `claude -p` helper run inside this pane: not the pane's agent
         known = str(load_pane_state(session, pane_id).get("session_id") or "")
         if known and known != sid and forks.hook_from_background_session():
             return  # an unshown background copy: never let it overwrite this pane
@@ -662,6 +675,7 @@ def handle_claude_hook(
         was_waiting = state.get("status") == "waiting"
         wait_since = state.get("status_since")
         _clear_flash(state)
+        progress.clear(state)
         now = time.time()
         transition_status(state, "working", now=now)
         if not _is_title_locked(state) and (
@@ -680,6 +694,7 @@ def handle_claude_hook(
             state["job"] = {
                 "prompt": prompt[:1000],
                 "history": history[-4:],
+                "goal": _task_goal(state, prompt),
                 "title": state["title"] if state.get("title_source") == "llm" else "",
                 "cwd": cwd,
                 "session_id": sid,
@@ -730,7 +745,14 @@ def handle_claude_hook(
         return
 
     if event in ("PreToolUse", "PostToolUse"):
+        progress_changed = progress.update_state(state, str(payload.get("transcript_path") or ""))
         if state.get("status") == "working" and state.get("title") and not state.get("flash_token"):
+            if progress_changed:
+                save_pane_state(session, pane_id, state)
+                apply_pane_appearance(
+                    cfg, session, pane_id, "claude", "working", state["title"],
+                    cwd=str(state.get("cwd") or ""),
+                )
             return
         was_waiting = state.get("status") == "waiting"
         wait_since = state.get("status_since")
@@ -823,6 +845,7 @@ def handle_claude_hook(
     if event == "Stop":
         was_active = state.get("status") in ("working", "waiting")
         prev_since = state.get("status_since")
+        progress.clear(state)
         now = time.time()
         transition_status(state, "idle", now=now)
         if not state.get("title"):

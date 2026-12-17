@@ -16,6 +16,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "compact_bar": True,
         "shell_on_exit": True,
         "pane_tint": False,
+        "progress_in_title": True,
         "badge_style": "emoji",
         "show_git_branch": "worktree",
         "splash": "new_session",

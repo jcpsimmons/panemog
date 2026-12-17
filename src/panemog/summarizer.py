@@ -75,17 +75,20 @@ Rules:
 Workspace: {cwd_name}
 User request: {prompt}"""
 
-SHIFT_PROMPT = """You maintain a 1 to {max_words} word terminal pane label for a coding assistant.
+SHIFT_PROMPT = """You maintain a 1 to {max_words} word terminal pane label that names the OVERALL task of a coding assistant session, so the user can still see the main job while the assistant handles side questions and tangents.
 
 Current label: {title}
 
-Earlier user requests (oldest first):
+Request that started this task:
+{goal}
+
+Recent user requests (oldest first):
 {history}
 
 Newest user request:
 {prompt}
 
-Has the task clearly moved to something different from the current label? Follow-ups, approvals, bug fixes, and subtasks of the same task are NOT a new topic.
+Keep the label unless the newest request starts a completely separate project that replaces the original task. Side questions, tangents, tweaks, follow-ups, approvals, bug fixes, extra features, and anything that serves the original task are NOT a new task.
 
 Reply with ONLY one line and nothing else:
 KEEP
@@ -274,6 +277,7 @@ def summarize_with_providers(
     existing_title: str,
     history: list[str],
     cwd: str,
+    goal: str = "",
 ) -> tuple[str | None, str]:
     """Run configured summarizer providers in order. Returns (new_title, source)."""
     sum_cfg = cfg.get("summarizer", {})
@@ -289,6 +293,7 @@ def summarize_with_providers(
             title=existing_title,
             history=hist_text,
             prompt=prompt_text,
+            goal=goal or (history[0] if history else "(unknown)"),
         )
     else:
         cwd_name = Path(cwd).name if cwd else "workspace"
@@ -387,6 +392,7 @@ def run_worker(session: str, pane_id: str, config_override: str | None = None) -
             existing_title=existing_title,
             history=list(job.get("history") or []),
             cwd=str(job.get("cwd") or ""),
+            goal=str(job.get("goal") or ""),
         )
         if not new_title or new_title == existing_title:
             return
@@ -398,6 +404,8 @@ def run_worker(session: str, pane_id: str, config_override: str | None = None) -
             return
 
         now = time.time()
+        if existing_title:
+            fresh["goal"] = str(job.get("prompt") or "")[:600]  # a genuinely new task starts here
         fresh["title"] = new_title
         fresh["title_source"] = source
         fresh["updated"] = now

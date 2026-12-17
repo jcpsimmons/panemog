@@ -36,7 +36,11 @@ The `[summarizer]` section of `~/.config/panemog/config.toml` lists `providers`,
 
 Titles default to offline keywords (`providers = ["heuristic"]`). Existing provider lists stay in effect. To opt in to model titles, edit the existing `[summarizer]` section, for example `providers = ["openai", "heuristic"]`. Each model you try may receive prompt text, even if it fails to return a title.
 
-When a pane already has an LLM title, the model sees the current label and recent prompts and answers `KEEP` or `NEW: <words>`. Follow-ups, approvals, and bug fixes on the same task keep the label. The title changes only when the task clearly moves.
+The title names the pane's overall task, so a side question or tangent never hides the main job. When a pane already has an LLM title, the model sees the current label, the request that started the task, and recent prompts, and answers `KEEP` or `NEW: <words>`. Tangents, follow-ups, approvals, tweaks, and bug fixes keep the label. It changes only when a prompt starts a separate project, which then becomes the new task. Headless `claude -p` helpers run inside a pane are ignored, so they never rename it.
+
+### Progress in the title
+
+On long tasks agents can post a progress line such as `████████████░░░░░░░░ 60%  ETA ~2m  ·  3m elapsed`. While a Claude Code or Codex pane is working, panemog reads the newest one from the agent's transcript on each tool call and adds a compact copy to the title: `● skills sync ▰▰▰▱▱ 60% ~2m`. The bar clears when the turn ends or you send a new prompt, and hides if no fresh line arrives for 15 minutes. Turn it off with `progress_in_title = false` in `[grid]`.
 
 ### Heuristic fallback
 

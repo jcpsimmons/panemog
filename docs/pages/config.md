@@ -28,6 +28,7 @@ The shape and look of the grid. See [Launch the grid](launch) for the flags that
 | `compact_bar` | `true` | Show Zellij's one-line compact bar at the bottom of the tab. |
 | `shell_on_exit` | `true` | Drop to an interactive shell when an agent exits, so the pane stays. |
 | `pane_tint` | `false` | Tint pane backgrounds per agent. Off keeps your terminal color scheme. |
+| `progress_in_title` | `true` | Show the agent's latest progress line in the pane title while it works (`▰▰▰▱▱ 60% ~2m`). |
 | `badge_style` | `"emoji"` | Pane title badge: `"emoji"`, `"ascii"` (`[CC]`), or `"none"`. |
 | `show_git_branch` | `"worktree"` | Append the git branch to titles: `"off"`, `"worktree"` (only in linked worktrees), or `"always"`. |
 | `splash` | `"new_session"` | When the intro splash plays: `"new_session"`, `"first_run"`, `"always"`, or `"off"`. |

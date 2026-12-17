@@ -712,12 +712,26 @@ def format_resting_pane_title(
     cwd: str = "",
     slot: int | str | None = None,
 ) -> str:
-    """Format a pane's resting header, honoring stream privacy (``mog redact``)."""
+    """Format a pane's resting header, honoring stream privacy (``mog redact``).
+
+    While working, the agent's latest progress line rides along: ``fix auth ▰▰▰▱▱ 60% ~2m``.
+    """
+    display = pane_display_title(cfg, session, pane_id, agent_name, task_title, cwd=cwd, slot=slot)
+    if status == "working" and session and cfg.get("grid", {}).get("progress_in_title", True):
+        try:
+            from panemog.progress import suffix
+            from panemog.state import load_pane_state
+
+            extra = suffix(load_pane_state(session, pane_id))
+            if extra:
+                display = f"{display} {extra}" if display else extra
+        except Exception:
+            pass
     return format_pane_title(
         cfg,
         agent_name,
         status,
-        pane_display_title(cfg, session, pane_id, agent_name, task_title, cwd=cwd, slot=slot),
+        display,
         stalled=stalled,
     )
 
