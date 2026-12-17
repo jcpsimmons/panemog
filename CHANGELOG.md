@@ -4,12 +4,19 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
 ### Added
+- Pane titles show the agent's own progress while it works. When a Claude Code or Codex agent posts a line like `████████████░░░░░░░░ 60%  ETA ~2m  ·  3m elapsed`, panemog copies a short version into the title on the next tool call, so the header reads `● skills sync ▰▰▰▱▱ 60% ~2m`. The bar clears when the turn ends or you send a new prompt, and disappears after 15 minutes without a fresh line. Set `progress_in_title = false` in `[grid]` to turn it off.
 - `mog setup` detects installed agents, recommends a grid, installs supported hooks and launches. Preview with `--dry-run`.
 - `mog share` prints a playable layout link with sample tasks. Try the blocked-agent challenge in the browser and copy the setup command.
 
 ### Changed
 - Pane titles use offline keywords when no providers are specified. Explicit provider lists still apply.
+- Titles stick to the pane's overall task. The title model now sees the request that started the task, so side questions, tweaks and follow-ups keep the label. It changes only when a prompt starts a separate project.
+
+### Fixed
+- A headless `claude -p` run inside a pane, like a helper script, no longer takes over that pane's title and state.
 
 ## [0.8.3] - 2026-12-15
 

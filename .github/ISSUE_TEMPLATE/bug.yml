@@ -22,7 +22,7 @@ body:
     attributes:
       label: Versions
       description: Run `mog --version` and `zellij --version`.
-      placeholder: panemog 0.8.3, zellij 0.46.1
+      placeholder: panemog 0.9.0, zellij 0.46.1
     validations:
       required: true
   - type: input
