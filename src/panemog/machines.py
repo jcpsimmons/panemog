@@ -399,6 +399,8 @@ def cmd_remote(args: argparse.Namespace) -> int:
     except MachineError as exc:
         print(f"[panemog] {exc}", file=sys.stderr)
         return 2
+    if getattr(args, "resume", None):
+        command = [*command, "resume" if args.agent == "codex" else "--resume", args.resume]
     prompt = take_first_prompt(getattr(args, "first_prompt", None))
     pane_id = os.environ.get("ZELLIJ_PANE_ID", "").strip()
     if prompt and pane_id and args.agent != "claude":

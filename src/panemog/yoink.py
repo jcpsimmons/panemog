@@ -17,6 +17,8 @@ How a process maps to its conversation:
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -686,8 +688,10 @@ def _add_panes(
             continue
         slot += 1
         # Balance every time: a row of ever-narrower splits runs out of room.
-        balance_fn(_argparse.Namespace(session=session, rows=None, cols=None, dry_run=False, config=config))
+        with contextlib.redirect_stdout(io.StringIO()):
+            balance_fn(_argparse.Namespace(session=session, rows=None, cols=None, dry_run=False, config=config))
     return failed
+
 
 
 def _write_layout(

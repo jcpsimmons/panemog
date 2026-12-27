@@ -9,8 +9,12 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - Agents on other machines: `claude@gpu-box` works in `mog add`, `--agents` and `grid.rows` once `[machines.gpu-box]` is in your config. Claude Code's WAIT and READY flashes come back over SSH with nothing installed on the other machine.
 - `router.toml` beside `config.toml` holds `[router]` and `[machines]`, so private rules stay out of a config you share.
 - `mog yoink` moves Claude Code, Codex and agy chats from loose terminal tabs into the grid, or into a new session with `-N`. Idle chats move right away. Chats that are mid-turn move when the turn ends. Each one resumes with its history, folder, model and permission flags.
+- `mog find` searches every Claude Code, Codex and agy chat on this computer and your other machines, then resumes the one you pick. A background index keeps it fast and remembers machines that are asleep.
+- `mog route` skips an agent whose plan is nearly used up and picks the next one. When the whole list is out, it offers the agent with the most left.
 
 ### Fixed
+- `mog balance`, and every command that rebalances, works again on Zellij 0.46.1 in sessions with one tab.
+- Rebalancing recognizes panes that run on another machine.
 - A Claude pane that resumes its own chat keeps its title instead of resetting to `claude · folder`.
 
 ## [0.9.1] - 2026-12-17

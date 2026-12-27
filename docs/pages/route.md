@@ -43,6 +43,12 @@ The model labels every task twice, the second time with the choices in reverse o
 
 By default `mog route` always asks. With `auto_send = true` it sends clear picks and asks about the rest. `--yes` sends either way. A script with no terminal gets exit code 3 and nothing is sent unless you pass `--yes`.
 
+### When a plan runs out
+
+`mog route` reads how much of your Claude, Codex and agy plan is used, without spending a model call. A target whose plan is at `plan_limit_percent` or more is skipped, so the next one in your list gets the task. When every target in the list is out, it offers the installed agent with the most left and asks first. `mog route --check` shows the numbers. A target you name with `--to` is always used.
+
+Machines count against the same plans as this computer. If one signs in to its own accounts, set `separate_plans = true` on it and its plans aren't checked.
+
 ### Where the task lands
 
 An agent that is already open, just started or cleared, and in the right folder gets the task typed in. Otherwise a new pane opens with the task as its first prompt. Set `reuse = "idle"` to also use finished panes, which keep their old conversation, or `"never"` to always open a new one.
@@ -75,6 +81,7 @@ If `base_url` points at a hosted service, your task text goes to that service.
 | `start_command` | `[]` | Command to run when nothing answers at `base_url`, such as `["ollama", "serve"]`. It keeps running afterward. |
 | `start_timeout_seconds` | `20` | How long to wait for it. |
 | `fallback` | `[]` | Targets to use when no rule works out. |
+| `plan_limit_percent` | `95` | Skip an agent once this much of its plan is used. `0` turns the check off. |
 | `auto_send` | `false` | Send clear picks without asking. |
 | `reuse` | `"fresh"` | Which open panes can take a task: `"fresh"`, `"idle"` or `"never"`. |
 
@@ -100,6 +107,7 @@ Each `[[router.rules]]` takes:
 | `repos` | none | Folder that holds your repos. `~/code` maps a repo named `api` to `~/code/api`. |
 | `dirs` | none | Exact folders for repos that live somewhere else. |
 | `check` | none | Shell command run on that machine. Any exit code but 0 means busy. |
+| `separate_plans` | `false` | This machine signs in to its own agent accounts, so don't apply this computer's plan limits. |
 
 `[machines.local]` is this computer and takes only `check`.
 

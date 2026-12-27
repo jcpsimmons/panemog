@@ -627,15 +627,20 @@ def override_layout(
     if retain_existing_plugin_panes:
         cmd.append("--retain-existing-plugin-panes")
     cmd.extend(["--layout-string", layout_kdl])
+
+    def run() -> tuple[subprocess.CompletedProcess[str], str]:
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+        return res, (res.stderr or "").strip()
+
     try:
-        res = subprocess.run(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        err = (res.stderr or "").strip()
+        res, err = run()
+        if res.returncode != 0 and apply_only_to_active_tab and "No active tab found" in err:
+            # Zellij 0.46.1 rejects the active-tab flag from the command line. Without the flag
+            # it closes every tab the layout doesn't list, so only do that with a single tab.
+            if len(list_tabs(session)) != 1:
+                return False, "this Zellij version can only rebalance a session that has one tab"
+            cmd.remove("--apply-only-to-active-tab")
+            res, err = run()
         if res.returncode != 0:
             log(f"zellij override-layout failed rc={res.returncode}: {err}")
             return False, err

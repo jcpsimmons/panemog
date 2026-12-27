@@ -249,6 +249,19 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_add.add_argument("--config", default=argparse.SUPPRESS, help="Path to config.toml")
 
+    p_find = sub.add_parser(
+        "find",
+        help="Search every agent chat on every machine and resume one",
+    )
+    p_find.add_argument("words", nargs="*", help="Words from the chat, its folder, agent or machine (default: most recent)")
+    p_find.add_argument("-o", "--open", type=int, metavar="N", help="Resume result N without asking")
+    p_find.add_argument("-n", "--limit", type=int, default=8, help="How many results to show (default: 8)")
+    p_find.add_argument("-s", "--session", default=argparse.SUPPRESS, help="Resume in a pane of this Zellij session")
+    p_find.add_argument("--refresh", action="store_true", help="Rescan every machine before searching")
+    p_find.add_argument("--stop", action="store_true", help="Stop the background index")
+    p_find.add_argument("--json", action="store_true", help="Print results as JSON")
+    p_find.add_argument("--config", default=argparse.SUPPRESS, help="Path to config.toml")
+
     p_yoink = sub.add_parser(
         "yoink",
         help="Move agent chats from loose terminal tabs into the grid",
@@ -1337,7 +1350,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_remote.add_argument("--agent", required=True)
     p_remote.add_argument("--dir", default="")
     p_remote.add_argument("--first-prompt", default=None)
+    p_remote.add_argument("--resume", default=None)
     p_remote.add_argument("--config")
+
+    p_index = sub.add_parser("_index", help=argparse.SUPPRESS)
+    p_index.add_argument("--config")
 
     p_fork = sub.add_parser("_fork-pane", help=argparse.SUPPRESS)
     p_fork.add_argument("--session", default="")

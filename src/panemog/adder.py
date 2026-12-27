@@ -99,6 +99,7 @@ def spawn_agent_pane(
     config_arg: str | None = None,
     remote_cwd: str | None = None,
     first_prompt: str = "",
+    extra: list[str] | None = None,
 ) -> tuple[bool, str]:
     """Open one agent pane and rebalance. Returns ``(ok, pane id or error)``."""
     from panemog.cli import _cmd_balance, _resolve_panemog_bin
@@ -108,7 +109,7 @@ def spawn_agent_pane(
         cfg, agent, slot, cwd, panemog_bin=_resolve_panemog_bin(), config_arg=config_arg,
         remote_cwd=remote_cwd, first_prompt=first_prompt,
     )
-    ok, result = new_pane(session, cmd, cwd=cwd, name=name)
+    ok, result = new_pane(session, [*cmd, *(extra or [])], cwd=cwd, name=name)
     if not ok or not result:
         return False, str(result or "new-pane failed")
     import contextlib

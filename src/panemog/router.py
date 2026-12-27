@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from panemog.capacity import PLAN_AGENTS, describe, plan_usage
 from panemog.config import load_config
 from panemog.machines import (
     LOCAL,
@@ -357,6 +358,12 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
             }
             probes = {m: f.result() for m, f in futures.items()}
 
+    # A target you named yourself is never second-guessed. Machines count against this
+    # computer's plans unless they say they sign in to their own.
+    limit = float(router.get("plan_limit_percent", 95))
+    shared = {m for m in by_machine if m == LOCAL or not machine_config(cfg, m).get("separate_plans")}
+    usage = plan_usage([split(t)[0] for t in targets if split(t)[1] in shared]) if limit and not forced else {}
+
     options: list[dict[str, Any]] = []
     for t in targets:
         agent, machine = split(t)
@@ -373,12 +380,21 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
             if needs_repo:
                 problem = f"no copy of {repo} there"
             directory = ""
+        if not problem and machine in shared and agent in usage and usage[agent]["used"] >= limit:
+            problem = f"out of capacity: {describe(agent, usage[agent])}"
         options.append(
             {"target": t, "agent": agent, "machine": machine, "dir": directory, "problem": problem}
         )
 
     chosen = next((o for o in options if not o["problem"]), None)
-    if chosen and rule and chosen["target"] not in rule["to"]:
+    full = next((o for o in options if o["problem"].startswith("out of capacity")), None)
+    if chosen is None and full:
+        chosen = _other_plan(cfg, full, [o["target"] for o in options], limit)
+        if chosen:
+            options.append(chosen)
+            notes.append(f"{full['agent']} is out of capacity, so this is the agent with the most left")
+            clear = False
+    if chosen and rule and chosen["target"] not in [*rule["to"], *(o["target"] for o in options[len(targets):])]:
         notes.append("nothing in the matching rule is available, so this is the fallback")
         clear = False
     if chosen and chosen["machine"] != LOCAL and root and chosen["dir"]:
@@ -398,6 +414,21 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
         "clear": bool(clear and chosen),
         "notes": notes,
     }
+
+
+def _other_plan(
+    cfg: dict[str, Any], full: dict[str, Any], tried: list[str], limit: float
+) -> dict[str, Any] | None:
+    """Every listed target is out: offer the agent on the same machine with the most plan left."""
+    machine = full["machine"]
+    suffix = "" if machine == LOCAL else f"@{machine}"
+    others = [a for a in PLAN_AGENTS if a + suffix not in tried]
+    usage = {a: u for a, u in plan_usage(others).items() if u["used"] < limit}
+    installed = probe(cfg, machine, list(usage), full["dir"])["agents"] if usage else []
+    best = min((a for a in usage if a in installed), key=lambda a: usage[a]["used"], default=None)
+    if best is None:
+        return None
+    return {"target": best + suffix, "agent": best, "machine": machine, "dir": full["dir"], "problem": ""}
 
 
 # ---- sending -------------------------------------------------------------------
@@ -522,6 +553,8 @@ def _check(cfg: dict[str, Any], use_json: bool) -> int:
         else:
             detail = ("ready" if p["ready"] else "busy (its check failed)") + ": " + (", ".join(p["agents"]) or "no agents found")
         rows.append((bool(p["up"] and p["ready"] and p["agents"]), name, detail))
+    for agent, used in plan_usage(list(cfg.get("agents", {})), max_age=0).items():
+        rows.append((used["used"] < float(router.get("plan_limit_percent", 95) or 101), "plan", describe(agent, used)))
     if use_json:
         print(json.dumps([{"ok": ok, "name": n, "detail": d} for ok, n, d in rows], indent=2))
     else:

@@ -88,12 +88,17 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "start_command": [],
         "start_timeout_seconds": 20,
         "fallback": [],
+        "plan_limit_percent": 95,
         "auto_send": False,
         "reuse": "fresh",
         "labels": {},
         "rules": [],
     },
     "machines": {},
+    "find": {
+        "background": True,
+        "interval_minutes": 5,
+    },
     "snapshots": {
         "auto_interval_seconds": 60,
     },

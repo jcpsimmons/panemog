@@ -818,6 +818,8 @@ def _cmd_pane(args: argparse.Namespace) -> int:
         ]
         if getattr(args, "first_prompt", None):
             cmd_list += ["--first-prompt", args.first_prompt]
+        if getattr(args, "resume", None):
+            cmd_list += ["--resume", args.resume]
         if args.config:
             cmd_list += ["--config", args.config]
     if resume_arg and agent_name in ("claude", "agy"):
@@ -1048,6 +1050,7 @@ def _cmd_launch(args: argparse.Namespace) -> int:
             os.execvp(zellij_bin, [zellij_bin, "attach", session])
             return 0
 
+    _lazy("panemog.find", "ensure_indexer")(cfg, args.config)
     layout_dir = state_dir() / "layouts"
     layout_dir.mkdir(parents=True, exist_ok=True)
     safe_name = "".join(c for c in session if c.isalnum() or c in "-_.") or "panemog"
@@ -1102,6 +1105,8 @@ _SIMPLE_COMMANDS: dict[str, tuple[str, str]] = {
     "diff": ("panemog.diffview", "cmd_diff"),
     "relay": ("panemog.relay", "cmd_relay"),
     "route": ("panemog.router", "cmd_route"),
+    "find": ("panemog.find", "cmd_find"),
+    "_index": ("panemog.find", "cmd__index"),
     "_remote": ("panemog.machines", "cmd_remote"),
     "context": ("panemog.context_meter", "cmd_context"),
     "template": ("panemog.templates", "cmd_template"),

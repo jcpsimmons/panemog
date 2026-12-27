@@ -226,6 +226,7 @@ _mog() {
     'add:Spawn a new agent pane and auto-balance the grid'
     'wt:Spawn, list, or clean Git worktree agent panes'
     'worktree:Alias for wt'
+    'find:Search every agent chat on every machine and resume one'
     'yoink:Move agent chats from loose terminal tabs into the grid'
     'clone:Clone a pane directory into a new agent pane'
     'swap:Hot-swap a mid agent in place while keeping its cwd'
@@ -419,6 +420,18 @@ _mog() {
             '--config[Path to config.toml]:config file:_files' \
             '1:action or branch:(list clean new)' \
             '*:arg:'
+          ;;
+        find)
+          _arguments \
+            '(-h --help)'{-h,--help}'[Show help]' \
+            '(-o --open)'{-o,--open}'[Resume result N without asking]:number:' \
+            '(-n --limit)'{-n,--limit}'[How many results to show]:number:' \
+            '(-s --session)'{-s,--session}'[Resume in a pane of this session]:session:_mog_sessions' \
+            '--refresh[Rescan every machine before searching]' \
+            '--stop[Stop the background index]' \
+            '--json[Print results as JSON]' \
+            '--config[Path to config.toml]:config file:_files' \
+            '*:word:'
           ;;
         yoink)
           _arguments \

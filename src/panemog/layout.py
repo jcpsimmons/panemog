@@ -21,12 +21,14 @@ _PANE_VALUE_FLAGS = frozenset({
     "--title",
     "--take",
     "--carry",
+    "--remote-cwd",
+    "--first-prompt",
 })
 _PANE_BOOL_FLAGS = frozenset({"--no-agent-context", "--take-now"})
 _PANE_FLAG_RE = re.compile(
     r"(?:^|\s)("
     + "|".join(re.escape(f) for f in sorted(_PANE_VALUE_FLAGS | _PANE_BOOL_FLAGS))
-    + r")(?=\s|$)"
+    + r")(?=[\s=]|$)"
 )
 _PANE_SUBCMD_RE = re.compile(r"\s_pane(?=\s|$)")
 _REJOIN_VALUE_FLAGS = frozenset({"--cwd", "--title", "--config"})
@@ -88,6 +90,9 @@ def _parse_pane_invocation(raw: str, match: re.Match[str]) -> tuple[str, list[st
             extra = segment.strip()
             if extra:
                 args.extend(extra.split())
+            continue
+        if segment.startswith("="):  # --remote-cwd=... keeps an empty value intact
+            args.append(flag + segment)
             continue
         val = segment[1:] if segment.startswith(" ") else segment
         args.extend([flag, val])

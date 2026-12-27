@@ -398,6 +398,11 @@ _CHEAT_SHEET_GROUPS: tuple[dict[str, Any], ...] = (
                 "summary": "Spawn a new agent pane (optionally in a worktree) and balance grid.",
             },
             {
+                "name": "find",
+                "usage": "mog find [WORDS...] [-o N] [-n LIMIT] [-s SESSION] [--refresh] [--json]",
+                "summary": "Search every agent chat on every machine and resume one.",
+            },
+            {
                 "name": "yoink",
                 "usage": "mog yoink [MATCH...] [-s SESSION] [-N] [--now] [--dry-run]",
                 "summary": "Move agent chats from loose terminal tabs into the grid.",

@@ -59,6 +59,9 @@ class RouterCase(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, env)
         patcher.start()
         self.addCleanup(patcher.stop)
+        plans = mock.patch.object(router, "plan_usage", return_value={})  # never read real plans
+        plans.start()
+        self.addCleanup(plans.stop)
         self.repo = self.root / "api"
         self.repo.mkdir()
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)

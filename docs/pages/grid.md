@@ -3,7 +3,7 @@ title: Grid control
 nav: Grid control
 order: 50
 summary: Rebalance a chopped grid, add, close, clone and swap agent panes, and give a branch its own worktree pane.
-commands: balance add yoink close clone swap wt
+commands: balance add yoink find close clone swap wt
 ---
 
 A grid stays Chad only while the geometry holds. Close a pane, drag a border, or add a seventh agent and the layout goes chopped. These commands spawn, retire and replace panes, and every one that changes the pane count rebalances the grid afterward unless you pass `--no-balance`.
@@ -65,6 +65,37 @@ A running process can't change terminals, so each chat quits in its old tab and 
 - Codex doesn't record which chat a tab has open. Panemog matches by folder and start time, and leaves the tab alone when more than one chat could fit, such as after `/new`.
 
 {{help yoink}}
+
+## `mog find`
+
+You know you had that chat. You don't know which agent it was in, or which machine. `mog find` searches the titles, prompts and folders of every Claude Code, Codex and agy chat, on this computer and on every machine in `[machines]`.
+
+```sh
+mog find cuda oom           # pick from the matches, Enter resumes the first
+mog find                    # most recent chats everywhere
+mog find login codex -o 1   # resume the best match without asking
+mog find tesseract -s work  # resume it in a pane of session "work"
+```
+
+```
+ 1. claude gpu-box      4m  CUDA inference
+ 2. codex  this one    12d  Fix the data loader
+      …dies with CUDA out of memory after the second epoch
+```
+
+Inside Zellij the chat resumes in a new pane. In a plain tab it resumes right there, over SSH if it lives on another machine. A chat that is already open in a pane gets focused instead.
+
+The first search starts a small background process that rereads your other machines every 5 minutes, so searches don't wait on SSH and still show chats from a machine that's asleep. Launching a grid starts it too. `mog find --stop` stops it. To keep it off, set `background = false`:
+
+```toml
+[find]
+background = true
+interval_minutes = 5
+```
+
+The other machine needs `python3` and SSH key login, and nothing gets installed there. The index holds the text of your prompts. It stays in panemog's state folder on this computer, readable only by you.
+
+{{help find}}
 
 ## `mog close`
 
