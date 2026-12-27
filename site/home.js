@@ -249,6 +249,53 @@
     return out;
   });
 
+  /* ---------- delete the UI ---------- */
+  (function () {
+    var gui = $('gui');
+    var PARTS = [
+      ['titlebar', 'Title bar', '<span>Agent App</span>'],
+      ['side', 'Sidebar', '<b>+ New thread</b><span>Fix webhooks</span><span>Cache tokens</span><span>Slow query</span><span>Settings</span>'],
+      ['crumbs', 'Breadcrumbs', '<span>payments / main / Fix webhooks</span>'],
+      ['bubbles', 'Chat bubbles', '<span>fix the CI timeout</span><span>I can help with that! Let me take a look at your workflow.</span>'],
+      ['diff', 'Changes panel', '<span>Changes</span><span>ci.yml +2</span><span>test.py +9</span><span>Commit</span>'],
+      ['composer', 'Message box', '<span>Ask anything...</span><b>Send</b>']
+    ];
+    function start(focus) {
+      var left = PARTS.length;
+      gui.innerHTML = '';
+      var term = d.createElement('div');
+      term.className = 'term';
+      term.innerHTML = JOBS.map(function (j, i) {
+        return '<div><i>' + (i === 4 ? '! ' : '● ') + j.title + '</i>' + (i === 4 ? 'Allow this command?\n  ' + esc(j.cmd) + '\n  1. Yes\n  2. No'
+          : '> ' + esc(j.ask) + '\n' + j.log.slice(0, 4).map(function (l) { return '• ' + esc(l); }).join('\n')) + '</div>';
+      }).join('');
+      gui.appendChild(term);
+      PARTS.forEach(function (p) {
+        var b = d.createElement('button');
+        b.type = 'button';
+        b.className = p[0];
+        b.setAttribute('aria-label', 'Delete the ' + p[1].toLowerCase());
+        b.innerHTML = p[2];
+        b.addEventListener('click', function () {
+          var next = b.nextElementSibling || gui.querySelector('button');
+          b.remove();
+          left -= 1;
+          if (left) { if (next && next.focus) { next.focus({ preventScroll: true }); } return; }
+          track('ui_deleted');
+          var again = d.createElement('button');
+          again.type = 'button';
+          again.className = 'back';
+          again.textContent = 'Put the UI back';
+          again.addEventListener('click', function () { start(true); });
+          gui.appendChild(again);
+        });
+        gui.appendChild(b);
+      });
+      if (focus) { gui.querySelector('button').focus({ preventScroll: true }); }
+    }
+    start(false);
+  }());
+
   // Videos wait until they are close, then stop when off screen.
   Array.prototype.forEach.call(d.querySelectorAll('video.screen'), function (v) {
     if (still) { v.removeAttribute('autoplay'); v.controls = true; return; }
