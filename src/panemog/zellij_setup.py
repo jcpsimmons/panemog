@@ -25,6 +25,7 @@ _KEYBIND_SPECS: tuple[tuple[str, str | tuple[str, ...]], ...] = (
     ("Alt Shift a", "add"),
     ("Alt Shift x", "close"),
     ("Alt Shift m", "blast"),
+    ("Alt Shift o", "route"),
     ("Alt Shift d", "diff"),
     ("Alt Shift r", ("redact", "toggle")),
     ("Alt Shift s", ("sound", "toggle")),

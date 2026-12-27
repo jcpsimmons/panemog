@@ -296,7 +296,9 @@ def snapshot_active_tab(
 
             if agents_only and not (state_agent or cmd_agent):
                 continue
-            agent = state_agent or cmd_agent or "agy"
+            from panemog.machines import qualified_agent
+
+            agent = qualified_agent(st, state_agent or cmd_agent or "agy")
             cwd = state_cwd or cmd_cwd or fallback_cwd
             row_agents.append(agent)
             slot_cwds.append(cwd)

@@ -40,6 +40,7 @@ When something looks cooked, `mog doctor --fix` checks Zellij, the hooks, and yo
 - **Flashes when an agent needs you.** Unfocused panes flash `WAIT` on a permission prompt and `READY` when they finish, then go back to normal once you focus them.
 - **Your agents, unwrapped.** Claude Code, Codex, and agy run as the real CLIs with real scrollback and `Ctrl+Z` job control, so you get their new features the day they ship. Custom CLIs work too.
 - **Any grid shape.** `mog --agents claude:4,codex:2 --cols 3`, Git worktree panes with `mog wt <branch>`, and hot-swapping a mid agent with `mog swap`.
+- **Tasks that route themselves.** `mog route "fix the CUDA OOM"` labels the task with a small local model and sends it where your rules say, including `claude@gpu-box` over SSH.
 - **No runtime dependencies.** Python 3.11+ standard library only. Optional extras: look-to-focus with `mog eye`, Atari sound cues with `mog sound on`, and aura farming under `mog fun`.
 
 ## Privacy

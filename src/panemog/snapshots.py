@@ -383,7 +383,8 @@ def _collect_snapshot_payload(
                 and raw_state_agent.strip() != "-"
                 else None
             )
-            agent = state_agent or cmd_agent or default_agent
+            from panemog.machines import qualified_agent
+            agent = qualified_agent(st, state_agent or cmd_agent or default_agent)
 
             raw_state_cwd = st.get("cwd")
             state_cwd = (

@@ -34,7 +34,7 @@
   <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
 </header>
 <div class="layout">
-<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/share">Share a grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli" aria-current="page">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help mog</p><h1>CLI reference</h1><p class="lede">Generated from the live argparse tree on every build, so it always matches the installed <code>mog</code>.</p><p class="jump"><a href="#cmd-add">add</a> <a href="#cmd-alert">alert</a> <a href="#cmd-balance">balance</a> <a href="#cmd-blast">blast</a> <a href="#cmd-cart">cart</a> <a href="#cmd-clear-at">clear-at</a> <a href="#cmd-clone">clone</a> <a href="#cmd-clone-at">clone-at</a> <a href="#cmd-close">close</a> <a href="#cmd-completion">completion</a> <a href="#cmd-context">context</a> <a href="#cmd-context-inject">context-inject</a> <a href="#cmd-diff">diff</a> <a href="#cmd-digest">digest</a> <a href="#cmd-diverge">diverge</a> <a href="#cmd-doctor">doctor</a> <a href="#cmd-eye">eye</a> <a href="#cmd-focus">focus</a> <a href="#cmd-fun">fun</a> <a href="#cmd-harnesses">harnesses</a> <a href="#cmd-help">help</a> <a href="#cmd-history">history</a> <a href="#cmd-inbox">inbox</a> <a href="#cmd-init">init</a> <a href="#cmd-install">install</a> <a href="#cmd-konami">konami</a> <a href="#cmd-launch">launch</a> <a href="#cmd-mouse">mouse</a> <a href="#cmd-next">next</a> <a href="#cmd-onboard">onboard</a> <a href="#cmd-peek">peek</a> <a href="#cmd-pet">pet</a> <a href="#cmd-preset">preset</a> <a href="#cmd-queue">queue</a> <a href="#cmd-race">race</a> <a href="#cmd-redact">redact</a> <a href="#cmd-refresh">refresh</a> <a href="#cmd-relay">relay</a> <a href="#cmd-rename">rename</a> <a href="#cmd-restore">restore</a> <a href="#cmd-save">save</a> <a href="#cmd-scores">scores</a> <a href="#cmd-send">send</a> <a href="#cmd-serve">serve</a> <a href="#cmd-setup">setup</a> <a href="#cmd-setup-terminal">setup-terminal</a> <a href="#cmd-setup-wezterm">setup-wezterm</a> <a href="#cmd-setup-zellij">setup-zellij</a> <a href="#cmd-share">share</a> <a href="#cmd-sound">sound</a> <a href="#cmd-splash">splash</a> <a href="#cmd-status">status</a> <a href="#cmd-swap">swap</a> <a href="#cmd-template">template</a> <a href="#cmd-top">top</a> <a href="#cmd-uninstall">uninstall</a> <a href="#cmd-unpin">unpin</a> <a href="#cmd-vibe">vibe</a> <a href="#cmd-wt">wt</a> <a href="#cmd-zoom">zoom</a> <a href="#cmd-zoom-at">zoom-at</a></p><h2 id="cmd-mog"><a class="hash" href="#cmd-mog">#</a><code>mog</code></h2><pre><code>usage: mog [-h] [-V] [-s SESSION] [--agents AGENTS] [--cols COLS] [-C CWD]
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/share">Share a grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/route">Route</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli" aria-current="page">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help mog</p><h1>CLI reference</h1><p class="lede">Generated from the live argparse tree on every build, so it always matches the installed <code>mog</code>.</p><p class="jump"><a href="#cmd-add">add</a> <a href="#cmd-alert">alert</a> <a href="#cmd-balance">balance</a> <a href="#cmd-blast">blast</a> <a href="#cmd-cart">cart</a> <a href="#cmd-clear-at">clear-at</a> <a href="#cmd-clone">clone</a> <a href="#cmd-clone-at">clone-at</a> <a href="#cmd-close">close</a> <a href="#cmd-completion">completion</a> <a href="#cmd-context">context</a> <a href="#cmd-context-inject">context-inject</a> <a href="#cmd-diff">diff</a> <a href="#cmd-digest">digest</a> <a href="#cmd-diverge">diverge</a> <a href="#cmd-doctor">doctor</a> <a href="#cmd-eye">eye</a> <a href="#cmd-focus">focus</a> <a href="#cmd-fun">fun</a> <a href="#cmd-harnesses">harnesses</a> <a href="#cmd-help">help</a> <a href="#cmd-history">history</a> <a href="#cmd-inbox">inbox</a> <a href="#cmd-init">init</a> <a href="#cmd-install">install</a> <a href="#cmd-konami">konami</a> <a href="#cmd-launch">launch</a> <a href="#cmd-mouse">mouse</a> <a href="#cmd-next">next</a> <a href="#cmd-onboard">onboard</a> <a href="#cmd-peek">peek</a> <a href="#cmd-pet">pet</a> <a href="#cmd-preset">preset</a> <a href="#cmd-queue">queue</a> <a href="#cmd-race">race</a> <a href="#cmd-redact">redact</a> <a href="#cmd-refresh">refresh</a> <a href="#cmd-relay">relay</a> <a href="#cmd-rename">rename</a> <a href="#cmd-restore">restore</a> <a href="#cmd-route">route</a> <a href="#cmd-save">save</a> <a href="#cmd-scores">scores</a> <a href="#cmd-send">send</a> <a href="#cmd-serve">serve</a> <a href="#cmd-setup">setup</a> <a href="#cmd-setup-terminal">setup-terminal</a> <a href="#cmd-setup-wezterm">setup-wezterm</a> <a href="#cmd-setup-zellij">setup-zellij</a> <a href="#cmd-share">share</a> <a href="#cmd-sound">sound</a> <a href="#cmd-splash">splash</a> <a href="#cmd-status">status</a> <a href="#cmd-swap">swap</a> <a href="#cmd-template">template</a> <a href="#cmd-top">top</a> <a href="#cmd-uninstall">uninstall</a> <a href="#cmd-unpin">unpin</a> <a href="#cmd-vibe">vibe</a> <a href="#cmd-wt">wt</a> <a href="#cmd-zoom">zoom</a> <a href="#cmd-zoom-at">zoom-at</a></p><h2 id="cmd-mog"><a class="hash" href="#cmd-mog">#</a><code>mog</code></h2><pre><code>usage: mog [-h] [-V] [-s SESSION] [--agents AGENTS] [--cols COLS] [-C CWD]
            [--slot-cwd SLOT_CWD] [-N] [--fresh] [--dry-run] [--tint] [--no-tint]
            [--config CONFIG] [--preset PRESET] [--template TEMPLATE] [--no-splash]
            [--stream] [--no-agent-context]
@@ -105,6 +105,8 @@ positional arguments:
                         heat aging
     template            Save, load, list, inspect, or delete multi-repo workspace
                         blueprints
+    route               Label a task with a small local model and send it to the right
+                        agent and machine
     queue               Auto-pilot per-pane prompt queue (fires when pane settles to
                         idle/done)
     redact              Toggle livestream privacy mode (masks
@@ -136,6 +138,7 @@ positional arguments:
                         fun` to list)
     hook                ==SUPPRESS==
     _pane               ==SUPPRESS==
+    _remote             ==SUPPRESS==
     _fork-pane          ==SUPPRESS==
     _pane-start         ==SUPPRESS==
     _pane-exit          ==SUPPRESS==
@@ -173,8 +176,8 @@ options:
                [agent]
 
 positional arguments:
-  agent                 Agent name to launch (default: first agent in config
-                        grid.rows)
+  agent                 Agent to launch, or agent@machine (default: first agent in
+                        config grid.rows)
 
 options:
   -h, --help            show this help message and exit
@@ -795,6 +798,24 @@ options:
   -s, --session SESSION
                         Zellij session name
   --json                Output JSON
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-route"><a class="hash" href="#cmd-route">#</a><code>mog route</code> <a class="own" href="/docs/route#cmd-route">guide &rarr;</a></h2><pre><code>usage: mog route [-h] [--to TARGET] [-y] [--dry-run] [--check] [--example] [-C CWD]
+                 [--json] [-s SESSION] [--config CONFIG]
+                 [task ...]
+
+positional arguments:
+  task                  The task (asks for it when left out)
+
+options:
+  -h, --help            show this help message and exit
+  --to TARGET           Skip the rules and use this agent or agent@machine
+  -y, --yes             Send without asking
+  --dry-run             Show the pick without sending
+  --check               Test the rules, the model and every machine
+  --example             Print an example router.toml
+  -C, --cwd CWD         Folder the task is about (default: current)
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
   --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-save"><a class="hash" href="#cmd-save">#</a><code>mog save</code> <a class="own" href="/docs/launch#cmd-save">guide &rarr;</a></h2><pre><code>usage: mog save [-h] [--list] [--dry-run] [-s SESSION] [--json] [--config CONFIG]
 
 options:

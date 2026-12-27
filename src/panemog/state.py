@@ -44,6 +44,11 @@ def load_pane_state(session: str, pane_id: str) -> dict[str, Any]:
 
 def save_pane_state(session: str, pane_id: str, state: dict[str, Any]) -> None:
     """Atomically write pane state JSON to disk."""
+    machine = os.environ.get("PANEMOG_MACHINE")
+    if machine and normalize_pane_id(pane_id) == normalize_pane_id(os.environ.get("ZELLIJ_PANE_ID", "")):
+        # A hook replayed from a remote pane: handlers that rebuild state keep where it runs.
+        state.setdefault("machine", machine)
+        state.setdefault("remote_cwd", os.environ.get("PANEMOG_REMOTE_CWD", ""))
     path = pane_state_path(session, pane_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     import tempfile

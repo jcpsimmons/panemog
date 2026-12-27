@@ -1026,7 +1026,9 @@ def poll_generic_watcher_panes(
         seen_norms.add(norm_id)
 
         agent = str(st.get("agent") or "").strip()
-        if not uses_generic_watcher(agent, cfg):
+        # On another machine the hooks may not reach us; the screen always does.
+        watched = bool(st.get("remote_watch")) if st.get("machine") else uses_generic_watcher(agent, cfg)
+        if not watched:
             continue
         if live_by_norm and norm_id not in live_by_norm:
             continue
@@ -1044,8 +1046,8 @@ def poll_generic_watcher_panes(
         if not detected:
             continue
         det_agent, det_cwd = detected
-        if not uses_generic_watcher(det_agent, cfg):
-            continue
+        if "@" in det_agent or not uses_generic_watcher(det_agent, cfg):
+            continue  # a remote pane without saved state has already exited to a shell
         seen_norms.add(norm_id)
         init_state: dict[str, Any] = {
             "pane_id": norm_id,

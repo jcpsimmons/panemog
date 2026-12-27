@@ -79,6 +79,21 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "queue": {
         "settle_seconds": 2.5,
     },
+    "router": {
+        "base_url": "http://127.0.0.1:11434/v1",
+        "model": "",
+        "api_key_env": "",
+        "timeout_seconds": 20,
+        "disable_thinking": True,
+        "start_command": [],
+        "start_timeout_seconds": 20,
+        "fallback": [],
+        "auto_send": False,
+        "reuse": "fresh",
+        "labels": {},
+        "rules": [],
+    },
+    "machines": {},
     "snapshots": {
         "auto_interval_seconds": 60,
     },
@@ -246,6 +261,9 @@ hover_ticks = true            # play hover_1..6 relay clicks once per pane switc
 [queue]
 settle_seconds = 2.5          # wait N seconds after done/idle before dispatching next queued prompt
 
+# Task routing (`mog route`) and other machines: run `mog route --example` for a full
+# setup to copy into router.toml in this folder.
+
 [snapshots]
 auto_interval_seconds = 60    # watcher auto-checkpoint interval in seconds (0 disables)
 
@@ -364,13 +382,36 @@ def _deep_merge(base: dict[str, Any], user: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    """Load config merged with defaults. Missing config file returns defaults."""
+    """Load config merged with defaults. Missing config file returns defaults.
+
+    ``[router]`` and ``[machines]`` may also live in a ``router.toml`` beside it.
+    """
     cfg_file = config_path(path)
-    if not cfg_file.is_file():
-        return copy.deepcopy(DEFAULT_CONFIG)
-    with cfg_file.open("rb") as f:
-        user_cfg = tomllib.load(f)
-    return _deep_merge(DEFAULT_CONFIG, user_cfg)
+    if cfg_file.is_file():
+        with cfg_file.open("rb") as f:
+            cfg = _deep_merge(DEFAULT_CONFIG, tomllib.load(f))
+    else:
+        cfg = copy.deepcopy(DEFAULT_CONFIG)
+    return _merge_router_file(cfg, cfg_file.with_name("router.toml"))
+
+
+def _merge_router_file(cfg: dict[str, Any], path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return cfg
+    try:
+        with path.open("rb") as f:
+            extra = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        # Hooks load config on every event: a typo here must not take pane status down.
+        cfg["router"]["_error"] = f"{path.name}: {exc}"
+        return cfg
+    return _deep_merge(cfg, {k: v for k, v in extra.items() if k in ("router", "machines")})
+
+
+def split_target(name: str) -> tuple[str, str]:
+    """Split ``agent@machine``; the machine is empty for a plain agent name."""
+    agent, _, machine = str(name).strip().partition("@")
+    return agent.strip(), machine.strip()
 
 
 def grid_rows_explicit(path: str | Path | None = None) -> bool:
@@ -388,8 +429,14 @@ def grid_rows_explicit(path: str | Path | None = None) -> bool:
 
 
 def get_agent_config(cfg: dict[str, Any], agent_name: str) -> dict[str, Any]:
-    """Return agent config with sensible fallbacks for custom agent names."""
+    """Return agent config with sensible fallbacks for custom agent names.
+
+    ``claude@gpu-box`` gets claude's settings with the full target as its label.
+    """
     agents = cfg.get("agents", {})
+    base_agent, machine = split_target(agent_name)
+    if base_agent and machine and agent_name not in agents:
+        return {**get_agent_config(cfg, base_agent), "label": agent_name}
     if agent_name in agents:
         base = {
             "command": [agent_name],

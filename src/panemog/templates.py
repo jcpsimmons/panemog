@@ -210,7 +210,9 @@ def _infer_pane_agent_and_cwd(
 
     raw_state_agent = str(state.get("agent") or "").strip()
     state_agent = raw_state_agent if raw_state_agent and raw_state_agent != "-" else None
-    agent = state_agent or cmd_agent or _default_agent(cfg)
+    from panemog.machines import qualified_agent
+
+    agent = qualified_agent(state, state_agent or cmd_agent or _default_agent(cfg))
 
     state_cwd = (
         str(state["cwd"]).strip()

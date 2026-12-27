@@ -244,6 +244,7 @@ _mog() {
     'blast:Broadcast one prompt across panes instead of babysitting tabs'
     'diff:Floating worktree diff and ship overlay'
     'relay:Pipe output and git diff from one pane into another'
+    'route:Send a task to the right agent and machine using your rules'
     'context:Show per-pane context-window usage and idle heat aging'
     'template:Save, load, or manage multi-repo workspace blueprints'
     'queue:Auto-pilot follow-up prompt queue per pane'
@@ -581,6 +582,20 @@ _mog() {
             '--config[Path to config.toml]:config file:_files' \
             '1:action:(on off toggle status test)' \
             '2:cue:(boot done waiting working clear wispr hover ack pane_add pane_close balance popup_open popup_close overdrive_6up)'
+          ;;
+        route)
+          _arguments \
+            '(-h --help)'{-h,--help}'[Show help]' \
+            '--to[Use this agent or agent@machine]:target:' \
+            '(-y --yes)'{-y,--yes}'[Send without asking]' \
+            '--dry-run[Show the pick without sending]' \
+            '--check[Test the rules, the model and every machine]' \
+            '--example[Print an example router.toml]' \
+            '(-C --cwd)'{-C,--cwd}'[Folder the task is about]:folder:_files -/' \
+            '--json[Output JSON]' \
+            '(-s --session)'{-s,--session}'[Zellij session name]:session:_mog_sessions' \
+            '--config[Path to config.toml]:config file:_files' \
+            '*:task:'
           ;;
         blast)
           _arguments \

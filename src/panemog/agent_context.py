@@ -443,6 +443,11 @@ _CHEAT_SHEET_GROUPS: tuple[dict[str, Any], ...] = (
                 "summary": "Pipe scrollback output (and optional git diff) from one pane to another.",
             },
             {
+                "name": "route",
+                "usage": "mog route [TASK...] [--to AGENT[@MACHINE]] [--yes] [--dry-run] [--check] [--example] [-C DIR] [--json]",
+                "summary": "Label a task with a small local model and send it where your rules say.",
+            },
+            {
                 "name": "queue",
                 "usage": "mog queue <add TARGET PROMPT...|list [TARGET]|clear [TARGET]|pause TARGET|resume TARGET|next TARGET> [--json]",
                 "summary": "Manage auto-pilot follow-up prompts dispatched when a pane goes idle.",

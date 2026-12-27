@@ -114,6 +114,10 @@ The Atari 2600 sound effects mode (`mog sound on` and `mog sound off` toggle `en
 |---|---|---|
 | `settle_seconds` | `2.5` | Wait this long after a pane goes done or idle before sending its next queued prompt. |
 
+## `[router]` and `[machines]`
+
+Rules for `mog route` and agents on other machines. They can live here or in a `router.toml` in the same folder. See [Route](/docs/route).
+
 ## `[snapshots]`
 
 | Key | Default | Meaning |

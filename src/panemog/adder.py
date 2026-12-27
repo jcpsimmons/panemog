@@ -10,7 +10,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from panemog.config import format_pane_title, get_agent_config, load_config
+from panemog.config import format_pane_title, get_agent_config, load_config, split_target
 from panemog.worktrees import spawn_worktree_pane
 from panemog.zellij import (
     build_new_pane_cmd,
@@ -67,6 +67,60 @@ def _count_active_tiled_panes(session: str) -> int:
     return 0
 
 
+def build_agent_pane(
+    cfg: dict[str, Any],
+    agent: str,
+    slot: int,
+    cwd: str,
+    *,
+    panemog_bin: str,
+    config_arg: str | None = None,
+    remote_cwd: str | None = None,
+    first_prompt: str = "",
+) -> tuple[list[str], str]:
+    """Return ``(command, pane name)`` for a pane running ``agent`` (or ``agent@machine``)."""
+    cmd = [panemog_bin, "_pane", "--agent", agent, "--slot", str(slot), "--cwd", cwd]
+    if remote_cwd is not None:
+        cmd.append(f"--remote-cwd={remote_cwd}")
+    if first_prompt:
+        cmd.extend(["--first-prompt", first_prompt])
+    if config_arg:
+        cmd.extend(["--config", str(config_arg)])
+    label = str(get_agent_config(cfg, agent).get("label") or agent)
+    return cmd, format_pane_title(cfg, agent, "fresh", f"{label} · {slot}")
+
+
+def spawn_agent_pane(
+    cfg: dict[str, Any],
+    session: str,
+    agent: str,
+    *,
+    cwd: str,
+    config_arg: str | None = None,
+    remote_cwd: str | None = None,
+    first_prompt: str = "",
+) -> tuple[bool, str]:
+    """Open one agent pane and rebalance. Returns ``(ok, pane id or error)``."""
+    from panemog.cli import _cmd_balance, _resolve_panemog_bin
+
+    slot = _count_active_tiled_panes(session) + 1
+    cmd, name = build_agent_pane(
+        cfg, agent, slot, cwd, panemog_bin=_resolve_panemog_bin(), config_arg=config_arg,
+        remote_cwd=remote_cwd, first_prompt=first_prompt,
+    )
+    ok, result = new_pane(session, cmd, cwd=cwd, name=name)
+    if not ok or not result:
+        return False, str(result or "new-pane failed")
+    import contextlib
+    import io
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        _cmd_balance(
+            argparse.Namespace(session=session, rows=None, cols=None, dry_run=False, config=config_arg)
+        )
+    return True, str(result)
+
+
 def cmd_add(
     args: argparse.Namespace,
     *,
@@ -95,6 +149,19 @@ def cmd_add(
     no_balance = bool(getattr(args, "no_balance", False))
     dry_run = bool(getattr(args, "dry_run", False))
 
+    base_agent, machine = split_target(agent)
+    if machine:
+        from panemog.machines import MachineError, remote_agent_command
+
+        try:
+            remote_agent_command(cfg, machine, base_agent)
+        except MachineError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+        if getattr(args, "worktree", None) is not None:
+            print("Error: --worktree only works for agents on this machine.", file=sys.stderr)
+            return 2
+
     worktree_branch = getattr(args, "worktree", None)
     if worktree_branch is not None:
         clean_branch = str(worktree_branch).strip()
@@ -118,22 +185,7 @@ def cmd_add(
         )
 
     slot = _count_active_tiled_panes(session) + 1
-    cmd = [
-        panemog_bin,
-        "_pane",
-        "--agent",
-        agent,
-        "--slot",
-        str(slot),
-        "--cwd",
-        cwd,
-    ]
-    if config_arg:
-        cmd.extend(["--config", str(config_arg)])
-
-    agent_cfg = get_agent_config(cfg, agent)
-    label = str(agent_cfg.get("label") or agent)
-    pane_name = format_pane_title(cfg, agent, "fresh", f"{label} · {slot}")
+    cmd, pane_name = build_agent_pane(cfg, agent, slot, cwd, panemog_bin=panemog_bin, config_arg=config_arg)
 
     if dry_run:
         try:

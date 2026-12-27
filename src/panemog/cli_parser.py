@@ -209,7 +209,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument(
         "agent",
         nargs="?",
-        help="Agent name to launch (default: first agent in config grid.rows)",
+        help="Agent to launch, or agent@machine (default: first agent in config grid.rows)",
     )
     p_add.add_argument("-s", "--session", default=argparse.SUPPRESS, help="Zellij session name")
     p_add.add_argument("-C", "--cwd", default=argparse.SUPPRESS, help="Working directory for the new pane")
@@ -1081,6 +1081,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_tpl_del = tpl_sub.add_parser("delete", help="Delete a saved template blueprint")
     _add_tpl_common(p_tpl_del)
 
+    p_route = sub.add_parser(
+        "route",
+        help="Label a task with a small local model and send it to the right agent and machine",
+    )
+    p_route.add_argument("task", nargs="*", help="The task (asks for it when left out)")
+    p_route.add_argument("--to", metavar="TARGET", help="Skip the rules and use this agent or agent@machine")
+    p_route.add_argument("-y", "--yes", action="store_true", help="Send without asking")
+    p_route.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="Show the pick without sending")
+    p_route.add_argument("--check", action="store_true", help="Test the rules, the model and every machine")
+    p_route.add_argument("--example", action="store_true", help="Print an example router.toml")
+    p_route.add_argument("-C", "--cwd", default=argparse.SUPPRESS, help="Folder the task is about (default: current)")
+    p_route.add_argument("--json", action="store_true", help="Output JSON")
+    p_route.add_argument("-s", "--session", default=argparse.SUPPRESS, help="Zellij session name")
+    p_route.add_argument("--config", default=argparse.SUPPRESS, help="Path to config.toml")
+
     p_queue = sub.add_parser(
         "queue",
         help="Auto-pilot per-pane prompt queue (fires when pane settles to idle/done)",
@@ -1295,6 +1310,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_pane.add_argument("--resume", default=None, help=argparse.SUPPRESS)
     p_pane.add_argument("--attach", default=None, help=argparse.SUPPRESS)
     p_pane.add_argument("--title", default=None, help=argparse.SUPPRESS)
+    p_pane.add_argument("--remote-cwd", default=None, help=argparse.SUPPRESS)
+    p_pane.add_argument("--first-prompt", default=None, help=argparse.SUPPRESS)
+
+    p_remote = sub.add_parser("_remote", help=argparse.SUPPRESS)
+    p_remote.add_argument("--machine", required=True)
+    p_remote.add_argument("--agent", required=True)
+    p_remote.add_argument("--dir", default="")
+    p_remote.add_argument("--first-prompt", default=None)
+    p_remote.add_argument("--config")
 
     p_fork = sub.add_parser("_fork-pane", help=argparse.SUPPRESS)
     p_fork.add_argument("--session", default="")

@@ -144,7 +144,9 @@ def resolve_source_pane(
     state_agent = str(st.get("agent") or "").strip()
     if state_agent == "-":
         state_agent = ""
-    agent = state_agent or cmd_agent or "agy"
+    from panemog.machines import qualified_agent
+
+    agent = qualified_agent(st, state_agent or cmd_agent or "agy")
 
     state_cwd = str(st.get("cwd") or "").strip()
     cwd = state_cwd or cmd_cwd or os.getcwd()

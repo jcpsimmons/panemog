@@ -563,6 +563,8 @@ def collect_pane_diffs(
         cmd_agent, cmd_cwd = _infer_cwd_from_cmd(
             pane.get("terminal_command") if pane else None
         )
+        if st.get("machine"):
+            continue  # its files are on another machine, not in the local folder
         cwd = str(st.get("cwd") or (pane.get("cwd") if pane else "") or cmd_cwd or "").strip()
         if not cwd:
             continue

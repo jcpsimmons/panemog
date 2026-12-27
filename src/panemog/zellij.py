@@ -697,6 +697,14 @@ def pane_display_title(
         from panemog.redact import redact_title
 
         return redact_title(task_title, slot=effective_slot, agent=agent_name)
+    machine = ""
+    if session and cfg.get("machines"):
+        from panemog.state import load_pane_state
+
+        machine = str(load_pane_state(session, pane_id).get("machine") or "")
+    if machine:
+        tag = f"@{machine}"
+        return task_title if tag in task_title else f"{task_title} {tag}".strip()
     return pane_title_with_git(cfg, task_title, cwd) if cwd else task_title
 
 

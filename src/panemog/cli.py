@@ -31,6 +31,7 @@ from panemog.config import (
     grid_rows_explicit,
     load_config,
     parse_agents_spec,
+    split_target,
 )
 from panemog.dashboard import cmd_top, default_actions, run_dashboard
 from panemog.gitinfo import format_git_badge, get_git_info
@@ -702,6 +703,18 @@ def _cmd_pane(args: argparse.Namespace) -> int:
     session = os.environ.get("ZELLIJ_SESSION_NAME", "").strip() or cfg["grid"]["session"]
     pane_id = os.environ.get("ZELLIJ_PANE_ID", "").strip()
     cwd = args.cwd or os.getcwd()
+    base_agent, machine = split_target(agent_name)
+    remote_cwd = ""
+    if machine:
+        from panemog.machines import MachineError, remote_dir
+
+        agent_name = base_agent
+        remote_cwd = getattr(args, "remote_cwd", None)
+        if remote_cwd is None:
+            try:
+                remote_cwd = remote_dir(cfg, machine, cwd)
+            except MachineError:
+                remote_cwd = ""  # `mog _remote` prints the config problem in the pane
 
     if args.frame_style and pane_id:
         set_pane_frame_style(session, args.frame_style)
@@ -732,10 +745,12 @@ def _cmd_pane(args: argparse.Namespace) -> int:
                 str(existing.get("title_source") or "manual") if locked
                 else ("session" if resume_id else "fresh")
             ),
-            "cwd": cwd,
+            "cwd": "" if machine else cwd,
             "history": [],
             "updated": now,
         }
+        if machine:
+            pane_state.update(machine=machine, remote_cwd=remote_cwd)
         if locked:
             pane_state["title_locked"] = True
         status0 = "idle" if resume_id else "fresh"
@@ -756,7 +771,7 @@ def _cmd_pane(args: argparse.Namespace) -> int:
             cwd=cwd,
             slot=args.slot,
         )
-        if agent_name == "agy" or uses_generic_watcher(agent_name, cfg):
+        if machine or agent_name == "agy" or uses_generic_watcher(agent_name, cfg):
             ensure_agy_watcher(_resolve_panemog_bin(), session, config_override=args.config)
 
     redacted = is_redacted(session)
@@ -766,6 +781,16 @@ def _cmd_pane(args: argparse.Namespace) -> int:
     if redacted:
         cmd_list = strip_unsafe_stream_args(cmd_list)
     resume_arg = str(getattr(args, "resume", None) or "")
+    if machine:
+        resume_arg = ""
+        cmd_list = [
+            _resolve_panemog_bin(), "_remote", "--machine", machine, "--agent", agent_name,
+            f"--dir={remote_cwd}",
+        ]
+        if getattr(args, "first_prompt", None):
+            cmd_list += ["--first-prompt", args.first_prompt]
+        if args.config:
+            cmd_list += ["--config", args.config]
     if resume_arg and agent_name in ("claude", "agy"):
         cmd_list += ["--resume", resume_arg]
     orig_cmd = cmd_list[0]
@@ -778,13 +803,19 @@ def _cmd_pane(args: argparse.Namespace) -> int:
     else:
         cmd_list[0] = exe
         cmd_list, ctx_env = inject_command_context(
-            agent_name,
+            "" if machine else agent_name,
             cmd_list,
             session=session,
             pane_id=pane_id,
             cfg=cfg,
             no_flag=bool(getattr(args, "no_agent_context", False)),
         )
+        if getattr(args, "first_prompt", None) and not machine:
+            from panemog.machines import first_prompt_args, take_first_prompt
+
+            cmd_list += first_prompt_args(agent_name, take_first_prompt(args.first_prompt))
+        if machine:
+            ctx_env["PANEMOG_REMOTE_CWD"] = remote_cwd
         attach_id = str(getattr(args, "attach", None) or "")
         if attach_id and agent_name == "claude":
             # A running background session (a /fork copy) opens with `claude attach`;
@@ -1051,6 +1082,8 @@ _SIMPLE_COMMANDS: dict[str, tuple[str, str]] = {
     "blast": ("panemog.blast", "cmd_blast"),
     "diff": ("panemog.diffview", "cmd_diff"),
     "relay": ("panemog.relay", "cmd_relay"),
+    "route": ("panemog.router", "cmd_route"),
+    "_remote": ("panemog.machines", "cmd_remote"),
     "context": ("panemog.context_meter", "cmd_context"),
     "template": ("panemog.templates", "cmd_template"),
     "queue": ("panemog.queue", "cmd_queue"),

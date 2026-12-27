@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Route | panemog docs</title>
+<meta name="description" content="Type a task once. A small local model labels it, and your rules send it to the right agent on the right machine.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://panemog.pdl.wtf/docs/route">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="panemog">
+<meta property="og:title" content="Route | panemog docs">
+<meta property="og:description" content="Type a task once. A small local model labels it, and your rules send it to the right agent on the right machine.">
+<meta property="og:url" content="https://panemog.pdl.wtf/docs/route">
+<meta property="og:image" content="https://panemog.pdl.wtf/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Crect x='3' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='12.5' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='22' y='4' width='7' height='10' fill='%2300ffff'/%3E%3Crect x='3' y='18' width='7' height='10' fill='%23ffa700'/%3E%3Crect x='12.5' y='18' width='7' height='10' fill='%23ffff00'/%3E%3Crect x='22' y='18' width='7' height='10' fill='%23ffa700'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/docs/docs.css">
+<script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="/">panemog</a>
+  <span class="crumb"><a href="/docs/">docs</a> / <span>route</span></span>
+  <nav aria-label="Main">
+    <a href="/docs/">Docs</a>
+    <a href="/docs/cli">CLI</a>
+    <a href="/play">Simulator</a>
+    <a href="https://github.com/jcpsimmons/panemog" rel="noopener">GitHub</a>
+  </nav>
+  <button type="button" class="navtoggle" aria-controls="side" aria-expanded="false">menu</button>
+</header>
+<div class="layout">
+<nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/share">Share a grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/route" aria-current="page">Route</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help route</p><h1>Route</h1><p class="lede">Type a task once. A small local model labels it, and your rules send it to the right agent on the right machine.</p><p>Six agents on two machines means deciding where every task goes. <code>mog route</code> does that from rules you write once. It can also open agents on other machines over SSH, in the same grid, with the same WAIT and READY flashes.</p>
+<table class="cmds"><tbody><tr><th><a href="#cmd-route"><code>mog route</code></a></th><td>Label a task with a small local model and send it to the right agent and machine</td></tr></tbody></table>
+<h2 id="cmd-route"><a class="hash" href="#cmd-route">#</a><code>mog route</code></h2>
+<p>Bound to <strong>Alt+Shift+O</strong> by <code>mog setup-zellij</code>. With no task it asks for one, then shows its pick:</p>
+<pre><code>-&gt; claude@gpu-box
+   why: gpu work
+   labels: kind=gpu, size=large
+   * 1. claude@gpu-box
+     2. codex@gpu-box
+     3. claude</code></pre>
+<p>Press Enter to send, type a number for another target, or <code>q</code> to cancel.</p>
+<pre><code class="lang-sh">mog route &quot;fix the CUDA out of memory error in train.py&quot;
+mog route --dry-run &quot;center the login button&quot;     # show the pick, send nothing
+mog route --to codex@gpu-box &quot;profile the loader&quot; # skip the rules
+mog route --check                                 # test the rules, model and machines</code></pre>
+<h3 id="how-it-decides"><a class="hash" href="#how-it-decides">#</a>How it decides</h3>
+<ol><li><strong>Rules that need no model go first.</strong> A rule with only <code>match</code> or <code>repo</code> wins without a model call when it comes before any label rule that could apply.</li><li><strong>The model fills in labels.</strong> You define the labels and their values. The model can't answer with anything else, and it never sees or picks a machine.</li><li><strong>The first matching rule wins.</strong> Its <code>to</code> list is tried in order, then <code>fallback</code>.</li><li><strong>Live checks drop bad targets.</strong> A machine is skipped when it's offline, its <code>check</code> command fails, the agent isn't installed or it has no copy of the repo you're in.</li></ol>
+<p>The model labels every task twice, the second time with the choices in reverse order. If the two answers lead to different rules, the pick isn't clear. It also isn't clear when no rule matched, when only the fallback was available, or when the other machine wouldn't have your uncommitted or unpushed work.</p>
+<p>By default <code>mog route</code> always asks. With <code>auto_send = true</code> it sends clear picks and asks about the rest. <code>--yes</code> sends either way. A script with no terminal gets exit code 3 and nothing is sent unless you pass <code>--yes</code>.</p>
+<h3 id="where-the-task-lands"><a class="hash" href="#where-the-task-lands">#</a>Where the task lands</h3>
+<p>An agent that is already open, just started or cleared, and in the right folder gets the task typed in. Otherwise a new pane opens with the task as its first prompt. Set <code>reuse = &quot;idle&quot;</code> to also use finished panes, which keep their old conversation, or <code>&quot;never&quot;</code> to always open a new one.</p>
+<h3 id="set-it-up"><a class="hash" href="#set-it-up">#</a>Set it up</h3>
+<pre><code class="lang-sh">ollama pull qwen3.5:2b
+mog route --example &gt; ~/.config/panemog/router.toml
+mog route --check</code></pre>
+<p><code>router.toml</code> sits beside <code>config.toml</code> and may hold only <code>[router]</code> and <code>[machines]</code>. Keeping them there means you can share your main config without your machine names. The same tables work in <code>config.toml</code> too, and <code>router.toml</code> wins.</p>
+<p>Any OpenAI-compatible server works. In a test of 30 one-line tasks sorted into five kinds, <code>qwen3.5:2b</code> got 28 right at about a third of a second per task on an Apple silicon Mac. Small models judge size less well (19 of 29), so lean on the kind of work in your rules.</p>
+<p>If <code>base_url</code> points at a hosted service, your task text goes to that service.</p>
+<details class="help" open><summary><code>mog route --help</code></summary><pre><code>usage: mog route [-h] [--to TARGET] [-y] [--dry-run] [--check] [--example] [-C CWD]
+                 [--json] [-s SESSION] [--config CONFIG]
+                 [task ...]
+
+positional arguments:
+  task                  The task (asks for it when left out)
+
+options:
+  -h, --help            show this help message and exit
+  --to TARGET           Skip the rules and use this agent or agent@machine
+  -y, --yes             Send without asking
+  --dry-run             Show the pick without sending
+  --check               Test the rules, the model and every machine
+  --example             Print an example router.toml
+  -C, --cwd CWD         Folder the task is about (default: current)
+  --json                Output JSON
+  -s, --session SESSION
+                        Zellij session name
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="router"><a class="hash" href="#router">#</a><code>[router]</code></h2>
+<div class="tbl"><table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>base_url</code></td><td><code>&quot;http://127.0.0.1:11434/v1&quot;</code></td><td>OpenAI-compatible server. The default is Ollama.</td></tr><tr><td><code>model</code></td><td><code>&quot;&quot;</code></td><td>Model name.</td></tr><tr><td><code>api_key_env</code></td><td><code>&quot;&quot;</code></td><td>Environment variable holding an API key, if the server needs one.</td></tr><tr><td><code>timeout_seconds</code></td><td><code>20</code></td><td>Limit for each model call.</td></tr><tr><td><code>disable_thinking</code></td><td><code>true</code></td><td>Ask reasoning models to answer right away. Turn it off if your server rejects the extra fields.</td></tr><tr><td><code>start_command</code></td><td><code>[]</code></td><td>Command to run when nothing answers at <code>base_url</code>, such as <code>[&quot;ollama&quot;, &quot;serve&quot;]</code>. It keeps running afterward.</td></tr><tr><td><code>start_timeout_seconds</code></td><td><code>20</code></td><td>How long to wait for it.</td></tr><tr><td><code>fallback</code></td><td><code>[]</code></td><td>Targets to use when no rule works out.</td></tr><tr><td><code>auto_send</code></td><td><code>false</code></td><td>Send clear picks without asking.</td></tr><tr><td><code>reuse</code></td><td><code>&quot;fresh&quot;</code></td><td>Which open panes can take a task: <code>&quot;fresh&quot;</code>, <code>&quot;idle&quot;</code> or <code>&quot;never&quot;</code>.</td></tr></tbody></table></div>
+<p><code>[router.labels]</code> holds one entry per label: a list of values, or a table of values with a short description each.</p>
+<p>Each <code>[[router.rules]]</code> takes:</p>
+<div class="tbl"><table><thead><tr><th>Key</th><th>Meaning</th></tr></thead><tbody><tr><td><code>name</code></td><td>Shown as the reason.</td></tr><tr><td><code>to</code></td><td>Targets in order: <code>&quot;claude&quot;</code> or <code>&quot;claude@gpu-box&quot;</code>.</td></tr><tr><td><code>when</code></td><td>Labels that have to match, such as <code>{ kind = &quot;gpu&quot;, size = [&quot;small&quot;, &quot;large&quot;] }</code>.</td></tr><tr><td><code>match</code></td><td>Regular expression searched for in the task, ignoring case.</td></tr><tr><td><code>repo</code></td><td>Repo folder name or pattern, such as <code>&quot;infra-*&quot;</code>.</td></tr><tr><td><code>needs_repo</code></td><td>Default <code>true</code>. Set <code>false</code> to allow a machine without a copy of the repo; the agent starts in the home folder.</td></tr></tbody></table></div>
+<h2 id="machines-lt-name-gt"><a class="hash" href="#machines-lt-name-gt">#</a><code>[machines.&lt;name&gt;]</code></h2>
+<div class="tbl"><table><thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead><tbody><tr><td><code>ssh</code></td><td>the name</td><td>Anything <code>ssh</code> accepts as a host. Key login has to work without a password prompt.</td></tr><tr><td><code>agents</code></td><td>all</td><td>List of agents installed there, or a table with the exact command for each.</td></tr><tr><td><code>repos</code></td><td>none</td><td>Folder that holds your repos. <code>~/code</code> maps a repo named <code>api</code> to <code>~/code/api</code>.</td></tr><tr><td><code>dirs</code></td><td>none</td><td>Exact folders for repos that live somewhere else.</td></tr><tr><td><code>check</code></td><td>none</td><td>Shell command run on that machine. Any exit code but 0 means busy.</td></tr></tbody></table></div>
+<p><code>[machines.local]</code> is this computer and takes only <code>check</code>.</p>
+<h2 id="agents-on-other-machines"><a class="hash" href="#agents-on-other-machines">#</a>Agents on other machines</h2>
+<p>A target works anywhere an agent name does: <code>mog add claude@gpu-box</code>, <code>mog --agents claude:3,claude@gpu-box:3</code>, or in <code>grid.rows</code>. Local extra arguments for an agent are not carried over. Give the machine its own command if you want flags there.</p>
+<p>Nothing is installed on the other machine. For Claude Code, panemog passes its hooks on the command line and gets events back through the same SSH connection. That needs <code>python3</code> there. Codex, agy and other agents, and any machine where that channel is blocked, use the screen watcher, which is slower to notice changes.</p>
+<p>Limits: <code>mog diff</code> skips remote panes, progress bars don't appear in their titles, <code>/fork</code> doesn't open a pane, and <code>mog restore</code> opens a new session instead of resuming. If SSH drops, the agent stops with it.</p><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/orchestrate">&larr; Send, blast, relay, queue</a><a class="next" href="/docs/race">Race &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-route"><code>mog route</code></a></li><li class="l3"><a href="#how-it-decides">How it decides</a></li><li class="l3"><a href="#where-the-task-lands">Where the task lands</a></li><li class="l3"><a href="#set-it-up">Set it up</a></li><li class="l2"><a href="#router"><code>[router]</code></a></li><li class="l2"><a href="#machines-lt-name-gt"><code>[machines.&lt;name&gt;]</code></a></li><li class="l2"><a href="#agents-on-other-machines">Agents on other machines</a></li></ul></nav></div>
+<footer class="foot">
+  <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
+  <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/route.md" rel="noopener">Edit this page</a>.</p>
+  <p>Built by <a href="https://drjoshcsimmons.com?ref=panemog" rel="noopener">Dr. Josh C. Simmons</a> at <a href="https://pdl.wtf?ref=panemog" rel="noopener">Plausible Deniability Labs</a>. MIT licensed.</p>
+</footer>
+<script>
+document.querySelector('.navtoggle').addEventListener('click', function (e) {
+  var open = document.body.classList.toggle('side-open');
+  e.currentTarget.setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.querySelectorAll('pre').forEach(function (pre) {
+  var b = document.createElement('button');
+  b.type = 'button'; b.className = 'copy'; b.textContent = 'copy';
+  b.addEventListener('click', function () {
+    navigator.clipboard.writeText(pre.innerText.trim()).then(function () {
+      b.textContent = 'copied'; setTimeout(function () { b.textContent = 'copy'; }, 1200);
+    });
+  });
+  pre.appendChild(b);
+});
+</script>
+</body>
+</html>

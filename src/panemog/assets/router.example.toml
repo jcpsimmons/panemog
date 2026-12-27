@@ -1,0 +1,76 @@
+# Example routing rules for `mog route`.
+#
+#   mog route --example > ~/.config/panemog/router.toml
+#
+# Panemog reads router.toml from the same folder as config.toml, so your real machine
+# names and rules can stay out of a config you share. Everything below is made up.
+
+# ---- Machines ---------------------------------------------------------------
+# This computer is always available as "local". Add the others you can `ssh` into with a key.
+
+[machines.gpu-box]
+ssh = "me@gpu-box"               # anything `ssh` accepts, including a Host from ~/.ssh/config
+agents = ["claude", "codex"]     # what's installed there
+repos = "~/code"                 # a repo named api is expected at ~/code/api
+# Optional. Exit code 0 means free to use; anything else skips this machine for now.
+check = "test $(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits | head -1) -lt 50"
+
+[machines.build-server]
+ssh = "build-server"
+repos = "/srv/repos"
+dirs = { website = "/srv/www/website" }        # for repos that live somewhere else
+
+[machines.build-server.agents]                 # use a table to set the exact command
+codex = ["codex", "--model", "gpt-6.1-terra"]
+
+# ---- The small local model --------------------------------------------------
+# It only fills in the labels below. It never picks a machine or an agent.
+
+[router]
+base_url = "http://127.0.0.1:11434/v1"         # any OpenAI-compatible server
+model = "qwen3.5:2b"                           # ollama pull qwen3.5:2b
+start_command = ["ollama", "serve"]            # run when nothing answers at base_url
+fallback = ["claude"]                          # used when no rule matches
+auto_send = false                              # true sends clear picks without asking
+
+# Labels are yours to define. Short descriptions help a small model a lot.
+[router.labels.kind]
+gpu = "training, fine-tuning, CUDA, or running large models"
+frontend = "web pages, CSS, components, visual design"
+backend = "APIs, databases, servers, command-line tools"
+writing = "docs, blog posts, emails"
+other = "anything else"
+
+[router.labels.size]
+small = "a quick fix or a question, minutes of work"
+large = "a feature, a refactor, or a hard bug"
+
+# ---- Rules ------------------------------------------------------------------
+# The first rule that matches wins. Every condition in a rule has to hold.
+# Targets in `to` are tried in order; offline and busy ones are skipped.
+
+[[router.rules]]
+name = "says so outright"
+match = '\bon the gpu box\b'                   # a regular expression; needs no model
+to = ["claude@gpu-box"]
+
+[[router.rules]]
+name = "infra repos build on the server"
+repo = ["infra-*", "website"]                  # name of the repo you're in
+to = ["codex@build-server", "codex"]
+
+[[router.rules]]
+name = "gpu work"
+when = { kind = "gpu" }
+to = ["claude@gpu-box", "codex@gpu-box"]
+
+[[router.rules]]
+name = "small web and writing jobs"
+when = { kind = ["frontend", "writing"], size = "small" }
+to = ["agy", "claude"]
+needs_repo = false                             # fine to start without a copy of the repo
+
+[[router.rules]]
+name = "everything big"
+when = { size = "large" }
+to = ["claude"]

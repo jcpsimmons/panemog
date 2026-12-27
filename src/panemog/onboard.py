@@ -359,6 +359,8 @@ def missing_grid_agents(
     missing: list[str] = []
     for row in rows:
         for name in row:
+            if "@" in name:
+                continue  # runs on another machine: this PATH says nothing about it
             if name not in missing and not _is_agent_installed(name, cfg, which):
                 missing.append(name)
     return missing
