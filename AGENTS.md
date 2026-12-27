@@ -2,6 +2,10 @@
 
 Read `README.md` first. These rules sit on top of it.
 
+## Show, don't tell
+
+This is a core tenet of the project. When a command has something to say, draw it: motion while it works, shape, color and position for state, one symbol for a caveat. Use words only for what a picture can't carry, such as an error and its fix. Prefer changing the pane the user is looking at over printing a message about another one. Scripts and pipes still get plain text or `--json`.
+
 ## Project basics
 
 - Short CLI command is `mog`; package name, module (`src/panemog`), repo (`jcpsimmons/panemog`), alias (`panemog`), and Homebrew formula (`jcpsimmons/tap/panemog`) are `panemog`.

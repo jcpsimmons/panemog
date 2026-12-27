@@ -197,6 +197,55 @@ class PlanTests(RouterCase):
         self.assertFalse(self.model_called)
         self.assertEqual(plan["chosen"]["target"], "codex@box")
 
+    def test_always_sends_and_never_on_a_guess(self) -> None:
+        self.cfg["router"]["auto_send"] = "always"
+        plan = self.plan("train", [self.GPU, self.OTHER])
+        self.assertEqual((plan["rule"], plan["chosen"]["target"]), (None, "claude"))
+        args = argparse.Namespace(task=["hello"], cwd=str(self.repo), session="s")
+        with (
+            mock.patch.object(router, "load_config", return_value=self.cfg),
+            mock.patch.object(router, "plan_route", return_value=plan),
+            mock.patch.object(router, "send_route", return_value=(True, "Sent.")) as send,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(router.cmd_route(args), 0)
+        send.assert_called_once()
+        self.cfg["router"]["auto_send"] = "sometimes"
+        with self.assertRaisesRegex(router.RouterError, "auto_send"):
+            router.validate_router(self.cfg)
+
+    def test_picture_lights_the_pick_and_crosses_out_skipped_agents(self) -> None:
+        rows = router.branch_rows(["claude", "codex"], "codex", skipped=("claude",), detail="m1  max")
+        self.assertIn("claude ✕", rows[0])
+        self.assertIn("━━━━▶ codex  m1  max", rows[1])
+        self.assertEqual(router.rule_agents(self.cfg, router.validate_router(self.cfg)[1]), ["claude", "codex"])
+
+    def test_opens_in_this_pane_on_a_terminal(self) -> None:
+        self.cfg["router"]["auto_send"] = "always"
+        plan = self.plan("on the box")
+
+        class Tty(io.StringIO):
+            def isatty(self) -> bool:
+                return True
+
+        for extra, here in (({}, True), ({"new_pane": True}, False), ({"session": "s"}, False)):
+            args = argparse.Namespace(task=["on the box"], cwd=str(self.repo), **extra)
+            with (
+                mock.patch.object(router, "load_config", return_value=self.cfg),
+                mock.patch.object(router, "plan_route", return_value=plan),
+                mock.patch.object(router, "send_route", return_value=(True, "Sent.")) as send,
+                mock.patch("panemog.adder.os.execvp", side_effect=OSError("no")) as execvp,
+                mock.patch.object(router.time, "sleep"),
+                mock.patch.object(router.sys, "stdin", Tty()),
+                contextlib.redirect_stdout(Tty()), contextlib.redirect_stderr(io.StringIO()),
+            ):
+                router.cmd_route(args)
+            self.assertEqual((execvp.called, send.called), (here, not here))
+            if here:
+                argv = execvp.call_args[0][1]
+                self.assertEqual(argv[1:4], ["_pane", "--agent", "claude@box"])
+        self.assertEqual(list((self.root / "state" / "first-prompts").iterdir()), [])  # a failed start leaves no task behind
+
     def test_target_tables_carry_model_effort_and_check(self) -> None:
         self.cfg["router"]["rules"][0]["to"] = [
             {"agent": "codex", "model": "m1", "effort": "max", "check": "idle"}, {"agent": "claude@box", "effort": "high"},

@@ -1118,6 +1118,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_route.add_argument("--to", metavar="TARGET", help="Skip the rules and use this agent or agent@machine")
     p_route.add_argument("-y", "--yes", action="store_true", help="Send without asking")
     p_route.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="Show the pick without sending")
+    p_route.add_argument("--new-pane", action="store_true", help="Open a new pane instead of using this one")
     p_route.add_argument("--check", action="store_true", help="Test the rules, the model and every machine")
     p_route.add_argument("--example", action="store_true", help="Print an example router.toml")
     p_route.add_argument("-C", "--cwd", default=argparse.SUPPRESS, help="Folder the task is about (default: current)")

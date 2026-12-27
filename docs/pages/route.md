@@ -12,7 +12,15 @@ Six agents on two machines means deciding where every task goes. `mog route` doe
 
 ## `mog route`
 
-Bound to **Alt+Shift+O** by `mog setup-zellij`. With no task it asks for one, then shows its pick:
+Bound to **Alt+Shift+O** by `mog setup-zellij`. With no task it asks for one. A light runs over your agents while it decides, then stops on the pick, and that agent opens in the same pane with your task:
+
+```
+ ●─┬────  codex
+   ├━━━━▶ claude  @gpu-box  opus  high
+   └────  agy ✕
+```
+
+A `✕` marks an agent it had to skip, and a `?` after the pick means it wasn't sure and used your `fallback`. When it needs to ask, or with `--dry-run`, it lists the details:
 
 ```
 -> claude@gpu-box
@@ -43,7 +51,7 @@ If a target has its own `check`, that runs too, on the target's machine. A rule 
 
 The model labels every task twice, the second time with the choices in reverse order. If the two answers lead to different rules, the pick isn't clear. It also isn't clear when no rule matched, when only the fallback was available, or when the other machine wouldn't have your uncommitted or unpushed work.
 
-By default `mog route` always asks. With `auto_send = true` it sends clear picks and asks about the rest. `--yes` sends either way. A script with no terminal gets exit code 3 and nothing is sent unless you pass `--yes`.
+By default `mog route` always asks. With `auto_send = true` it sends clear picks and asks about the rest. With `auto_send = "always"` it never asks, and a task the model isn't sure about goes to `fallback`. `--yes` sends either way. A script with no terminal gets exit code 3 and nothing is sent unless you pass `--yes`.
 
 ### When a plan runs out
 
@@ -52,6 +60,8 @@ By default `mog route` always asks. With `auto_send = true` it sends clear picks
 Machines count against the same plans as this computer. If one signs in to its own accounts, set `separate_plans = true` on it and its plans aren't checked.
 
 ### Where the task lands
+
+Typed in a terminal, `mog route` turns that pane into the agent. The rest of this section covers the cases that use another pane: the hotkey, `--new-pane`, `-s` and scripts.
 
 An agent that is already open, just started or cleared, in the right folder and on the model and effort the rule asks for gets the task typed in. Otherwise a new pane opens with the task as its first prompt. Set `reuse = "idle"` to also use finished panes, which keep their old conversation, or `"never"` to always open a new one.
 
@@ -84,7 +94,7 @@ If `base_url` points at a hosted service, your task text goes to that service.
 | `start_timeout_seconds` | `20` | How long to wait for it. |
 | `fallback` | `[]` | Targets to use when no rule works out. |
 | `plan_limit_percent` | `95` | Skip an agent once this much of its plan is used. `0` turns the check off. |
-| `auto_send` | `false` | Send clear picks without asking. |
+| `auto_send` | `false` | `true` sends clear picks without asking. `"always"` never asks. |
 | `reuse` | `"fresh"` | Which open panes can take a task: `"fresh"`, `"idle"` or `"never"`. |
 
 `[router.labels]` holds one entry per label: a list of values, or a table of values with a short description each.

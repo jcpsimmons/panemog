@@ -12,8 +12,10 @@ import fnmatch
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -39,6 +41,7 @@ from panemog.state import list_pane_states, load_pane_state, log, normalize_pane
 EXAMPLE_PATH = Path(__file__).parent / "assets" / "router.example.toml"
 _RULE_KEYS = {"name", "to", "find", "when", "match", "repo", "needs_repo"}
 _TARGET_KEYS = {"agent", "model", "effort", "check"}
+_UNSURE = "the model wasn't sure, so this is the fallback"
 _FILLER = frozenset(
     "a about again agent an and any are at back can chat continue conversation could did do does doing find for from "
     "get had have how i im in is it its last left let lets me my of off on open our out pick please resume session "
@@ -103,6 +106,8 @@ def validate_router(cfg: dict[str, Any]) -> tuple[dict[str, dict[str, str]], lis
     router = cfg.get("router") or {}
     if router.get("_error"):
         raise RouterError(str(router["_error"]))
+    if router.get("auto_send", False) not in (True, False, "always"):
+        raise RouterError('auto_send must be true, false or "always".')
     labels = normalize_labels(router.get("labels"))
     rules: list[dict[str, Any]] = []
 
@@ -369,8 +374,12 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
                 clear = False
         rule = match_rule(rules, task, repo, answers[0] if answers else None)
         if len(answers) == 2 and match_rule(rules, task, repo, answers[1]) is not rule:
-            notes.append("the model changed its mind on a second look")
             clear = False
+            if router.get("auto_send") == "always" and fallback:
+                rule = None  # nobody will check this pick, so don't act on a guess
+                notes.append(_UNSURE)
+            else:
+                notes.append("the model changed its mind on a second look")
         if rule is None:
             clear = False
         reason = rule["name"] if rule else "no rule matched"
@@ -507,6 +516,10 @@ def find_reusable_pane(
     return ""
 
 
+def _launch_flags(option: dict[str, Any]) -> list[str]:
+    return [p for k in ("model", "effort") if option.get(k) for p in (f"--{k}", option[k])]
+
+
 def send_route(
     cfg: dict[str, Any], session: str, plan: dict[str, Any], option: dict[str, Any], config_arg: str | None
 ) -> tuple[bool, str]:
@@ -526,7 +539,7 @@ def send_route(
         ok, result = spawn_agent_pane(
             cfg, session, option["target"], cwd=plan["cwd"], config_arg=config_arg,
             remote_cwd=option["dir"] if option["machine"] != LOCAL else None, first_prompt=first,
-            extra=[p for k in ("model", "effort") if option.get(k) for p in (f"--{k}", option[k])],
+            extra=_launch_flags(option),
         )
         if not ok:
             from panemog.machines import take_first_prompt
@@ -621,6 +634,119 @@ def _check(cfg: dict[str, Any], use_json: bool) -> int:
     return 0 if all(ok for ok, _, _ in rows) else 1
 
 
+_COLORS = {"claude": "38;5;208", "codex": "38;5;42", "agy": "38;5;75", "hermes": "38;5;141"}
+
+
+def branch_rows(
+    agents: list[str], lit: str = "", *, skipped: tuple[str, ...] = (), detail: str = "", width: int = 80
+) -> list[str]:
+    """Draw the task as a dot with one branch per agent; ``lit`` glows, ``skipped`` are crossed out."""
+    rows = []
+    for i, agent in enumerate(agents):
+        first, last = i == 0, i == len(agents) - 1
+        stem = "●─" if first else "  "
+        joint = "─" if len(agents) == 1 else "┬" if first else "└" if last else "├"
+        color = _COLORS.get(agent, "97")
+        if agent == lit:
+            text = f"{agent}  {detail}" if detail else agent
+            text = text[: max(4, width - 12)]
+            rows.append(f" {stem}{joint}\033[1;{color}m━━━━▶ {text}\033[0m")
+        else:
+            tail = f"{agent} ✕" if agent in skipped else agent
+            rows.append(f" {stem}{joint}\033[2m────  {tail}\033[0m")
+    return rows
+
+
+class _Branches:
+    """The live picture: a light runs over the branches until the pick is known."""
+
+    def __init__(self, agents: list[str], enabled: bool) -> None:
+        self.agents = agents
+        self.enabled = enabled and bool(agents)
+        self.done = threading.Event()
+        self.drawn = 0
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def _draw(self, rows: list[str]) -> None:
+        up = f"\033[{self.drawn}A" if self.drawn else ""
+        sys.stdout.write(up + "".join(f"\r\033[K{r}\n" for r in rows) + "\033[J")
+        sys.stdout.flush()
+        self.drawn = len(rows)
+
+    def _run(self) -> None:
+        i = 0
+        while not self.done.is_set():
+            self._draw(branch_rows(self.agents, self.agents[i % len(self.agents)]))
+            i += 1
+            self.done.wait(0.12)
+
+    def __enter__(self) -> _Branches:
+        if self.enabled:
+            sys.stdout.write("\033[?25l")
+            self.thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        if self.enabled:
+            self.done.set()
+            self.thread.join()
+            sys.stdout.write("\033[?25h")
+            sys.stdout.flush()
+
+    def land(self, plan: dict[str, Any], choice: dict[str, Any] | None) -> None:
+        """Leave the picture on the chosen branch."""
+        if not self.enabled or not choice:
+            return
+        agent = choice["agent"]
+        agents = self.agents if agent in self.agents else [*self.agents, agent]
+        skipped = []
+        for opt in plan["options"]:
+            if opt is choice:
+                break
+            if opt["problem"] and opt["agent"] != agent:
+                skipped.append(opt["agent"])
+        where = "" if choice["machine"] == LOCAL else f"@{choice['machine']}"
+        detail = "  ".join(v for v in (where, choice.get("model"), choice.get("effort"), "?" * (_UNSURE in plan["notes"])) if v)
+        width = shutil.get_terminal_size().columns
+        self._draw(branch_rows(agents, agent, skipped=tuple(skipped), detail=detail, width=width))
+
+
+def rule_agents(cfg: dict[str, Any], rules: list[dict[str, Any]]) -> list[str]:
+    """Every agent the rules can pick, in the order they appear."""
+    fallback = _targets((cfg.get("router") or {}).get("fallback") or [], "fallback")
+    names = [split(t["target"])[0] for r in rules for t in r["to"]] + [split(t["target"])[0] for t in fallback]
+    return list(dict.fromkeys(names))
+
+
+def _can_open_here(session: str) -> bool:
+    """True unless this is a floating pane, such as the hotkey's, which closes when the command ends."""
+    own = normalize_pane_id(os.environ.get("ZELLIJ_PANE_ID", ""))
+    if not own:
+        return True
+    from panemog.zellij import list_panes
+
+    try:
+        panes = list_panes(session)
+    except RuntimeError:
+        return True
+    return not any(normalize_pane_id(p.get("id")) == own and p.get("is_floating") for p in panes)
+
+
+def open_here(cfg: dict[str, Any], plan: dict[str, Any], option: dict[str, Any], config_arg: str | None) -> tuple[bool, str]:
+    """Become the agent, in this pane. Only returns if that failed."""
+    from panemog.adder import exec_agent_pane
+
+    first = write_first_prompt(plan["task"])
+    error = exec_agent_pane(
+        cfg, option["target"], cwd=plan["cwd"], config_arg=config_arg,
+        remote_cwd=option["dir"] if option["machine"] != LOCAL else None, first_prompt=first, extra=_launch_flags(option),
+    )
+    from panemog.machines import take_first_prompt
+
+    take_first_prompt(first)
+    return False, error
+
+
 def _ask(plan: dict[str, Any]) -> dict[str, Any] | None:
     options = plan["options"]
     usable = [i for i, o in enumerate(options, 1) if not o["problem"]]
@@ -658,7 +784,7 @@ def cmd_route(args: argparse.Namespace) -> int:
         if tty:
             from_prompt = True
             try:
-                task = input("Task: ").strip()
+                task = input("❯ ").strip()
             except (EOFError, KeyboardInterrupt):
                 print()
                 return 130
@@ -684,12 +810,17 @@ def cmd_route(args: argparse.Namespace) -> int:
     )
     cwd = str(Path(getattr(args, "cwd", None) or os.getcwd()).expanduser().resolve())
     forced = str(getattr(args, "to", None) or "")
+    live = sys.stdout.isatty() and not use_json
     try:
         _, rules = validate_router(cfg)
         if not rules and not forced:
             print("No routing rules yet. Start from: mog route --example", file=sys.stderr)
             return finish(2)
-        plan = plan_route(cfg, task, cwd, forced=forced)
+        picture = _Branches(rule_agents(cfg, rules), live)
+        with picture:
+            plan = plan_route(cfg, task, cwd, forced=forced)
+    except KeyboardInterrupt:
+        return 130
     except (RouterError, MachineError) as exc:
         print(f"Router config: {exc}", file=sys.stderr)
         return finish(2)
@@ -700,12 +831,20 @@ def cmd_route(args: argparse.Namespace) -> int:
     dry = bool(getattr(args, "dry_run", False))
     choice = plan["chosen"]
     result: dict[str, Any] = {"sent": False, "message": ""}
-    auto = bool(getattr(args, "yes", False)) or (
-        bool((cfg.get("router") or {}).get("auto_send")) and plan["clear"]
-    )
-    if not use_json:
+    auto_send = (cfg.get("router") or {}).get("auto_send")
+    auto = bool(getattr(args, "yes", False)) or auto_send == "always" or bool(auto_send and plan["clear"])
+    picture.land(plan, choice)
+    asking = not auto and not dry and not plan["find"]
+    if not use_json and not (live and choice and not dry and not asking) and not (live and plan["find"] and not dry):
         print(render_plan(plan, redacted=redacted))
+    elif not use_json:
+        for note in (n for n in plan["notes"] if n != _UNSURE):  # the picture shows that one as "?"
+            print(f"\033[2m ⚠ {note}\033[0m")
     code = 0
+    here = (
+        live and tty and not dry and not getattr(args, "new_pane", False) and not getattr(args, "session", None)
+        and _can_open_here(session)
+    )
     if plan["find"]:
         if not dry and not use_json:
             from panemog.find import cmd_find
@@ -713,7 +852,7 @@ def cmd_route(args: argparse.Namespace) -> int:
             words = search_words(task)
             return finish(cmd_find(argparse.Namespace(
                 words=words, open=None, limit=8, session=session, refresh=False, stop=False, json=False,
-                config=config_arg,
+                config=config_arg, here=here,
             )))
     elif dry:
         pass
@@ -729,7 +868,11 @@ def cmd_route(args: argparse.Namespace) -> int:
                 print("Not sent.")
                 return 0
         try:
-            ok, message = send_route(cfg, session, plan, choice, config_arg)
+            if here and supports_first_prompt(choice["agent"]):
+                time.sleep(1.5 if plan["notes"] else 0.5)  # long enough to see where it landed
+                ok, message = open_here(cfg, plan, choice, config_arg)
+            else:
+                ok, message = send_route(cfg, session, plan, choice, config_arg)
         except RuntimeError as exc:
             ok, message = False, str(exc)
         result = {"sent": ok, "message": message}
@@ -743,4 +886,6 @@ def cmd_route(args: argparse.Namespace) -> int:
         print(json.dumps({**shown, **result, "dry_run": dry}, indent=2))
     elif result["message"]:
         print(result["message"], file=sys.stderr if code else sys.stdout)
+        if from_prompt and result["sent"]:
+            time.sleep(1.5)  # a hotkey pane closes on exit; leave time to read where it went
     return finish(code)

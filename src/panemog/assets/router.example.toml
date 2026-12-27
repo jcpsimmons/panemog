@@ -31,7 +31,7 @@ base_url = "http://127.0.0.1:11434/v1"         # any OpenAI-compatible server
 model = "qwen3.5:2b"                           # ollama pull qwen3.5:2b
 start_command = ["ollama", "serve"]            # run when nothing answers at base_url
 fallback = ["claude"]                          # used when no rule matches
-auto_send = false                              # true sends clear picks without asking
+auto_send = false                              # true sends clear picks without asking, "always" never asks
 
 # Labels are yours to define. Short descriptions help a small model a lot.
 [router.labels.kind]

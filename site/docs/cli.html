@@ -818,8 +818,8 @@ options:
   -s, --session SESSION
                         Zellij session name
   --json                Output JSON
-  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-route"><a class="hash" href="#cmd-route">#</a><code>mog route</code> <a class="own" href="/docs/route#cmd-route">guide &rarr;</a></h2><pre><code>usage: mog route [-h] [--to TARGET] [-y] [--dry-run] [--check] [--example] [-C CWD]
-                 [--json] [-s SESSION] [--config CONFIG]
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-route"><a class="hash" href="#cmd-route">#</a><code>mog route</code> <a class="own" href="/docs/route#cmd-route">guide &rarr;</a></h2><pre><code>usage: mog route [-h] [--to TARGET] [-y] [--dry-run] [--new-pane] [--check]
+                 [--example] [-C CWD] [--json] [-s SESSION] [--config CONFIG]
                  [task ...]
 
 positional arguments:
@@ -830,6 +830,7 @@ options:
   --to TARGET           Skip the rules and use this agent or agent@machine
   -y, --yes             Send without asking
   --dry-run             Show the pick without sending
+  --new-pane            Open a new pane instead of using this one
   --check               Test the rules, the model and every machine
   --example             Print an example router.toml
   -C, --cwd CWD         Folder the task is about (default: current)

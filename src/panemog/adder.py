@@ -117,6 +117,36 @@ def spawn_agent_pane(
     return True, str(result)
 
 
+def exec_agent_pane(
+    cfg: dict[str, Any],
+    agent: str,
+    *,
+    cwd: str,
+    config_arg: str | None = None,
+    remote_cwd: str | None = None,
+    first_prompt: str = "",
+    extra: list[str] | None = None,
+) -> str:
+    """Replace this process with ``agent``, in the current pane. Returns an error if it can't."""
+    from panemog.cli import _resolve_panemog_bin
+    from panemog.state import load_pane_state
+
+    session = os.environ.get("ZELLIJ_SESSION_NAME", "").strip()
+    pane = os.environ.get("ZELLIJ_PANE_ID", "").strip()
+    slot = int((load_pane_state(session, pane) if session and pane else {}).get("slot") or 1)
+    cmd, _ = build_agent_pane(
+        cfg, agent, slot, cwd, panemog_bin=_resolve_panemog_bin(), config_arg=config_arg,
+        remote_cwd=remote_cwd, first_prompt=first_prompt,
+    )
+    cmd += extra or []
+    sys.stdout.flush()
+    try:
+        os.chdir(cwd)
+        os.execvp(cmd[0], cmd)
+    except OSError as exc:
+        return f"Could not start {agent}: {exc.strerror or exc}"
+
+
 def cmd_add(
     args: argparse.Namespace,
     *,

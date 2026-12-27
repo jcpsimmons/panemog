@@ -192,8 +192,10 @@ def _resume_argv(chat: dict[str, Any], command: list[str]) -> list[str]:
     return [*command, *(["resume"] if chat["agent"] == "codex" else ["--resume"]), chat["id"]]
 
 
-def open_chat(cfg: dict[str, Any], chat: dict[str, Any], session: str, config: str | None) -> int:
-    """Resume ``chat`` in a pane of ``session``, or right here when ``session`` is empty."""
+def open_chat(
+    cfg: dict[str, Any], chat: dict[str, Any], session: str, config: str | None, *, here: bool = False
+) -> int:
+    """Resume ``chat`` in a pane of ``session``, or right here with ``here`` or no ``session``."""
     local = chat["host"] == LOCAL
     loose = None
     if chat["gone"]:
@@ -234,6 +236,13 @@ def open_chat(cfg: dict[str, Any], chat: dict[str, Any], session: str, config: s
             extra += ["--take", loose.token]
         target = chat["agent"] if local else f"{chat['agent']}@{chat['host']}"
         cwd = chat["cwd"] if local and os.path.isdir(chat["cwd"]) else os.getcwd()
+        if here:
+            from panemog.adder import exec_agent_pane
+
+            print(exec_agent_pane(
+                cfg, target, cwd=cwd, config_arg=config, remote_cwd=None if local else chat["cwd"], extra=extra,
+            ), file=sys.stderr)
+            return 1
         ok, result = spawn_agent_pane(
             cfg, session, target, cwd=cwd, config_arg=config,
             remote_cwd=None if local else chat["cwd"], extra=extra,
@@ -408,4 +417,4 @@ def cmd_find(args: argparse.Namespace) -> int:
     if not 1 <= pick <= len(results):
         print(f"There are only {len(results)} results.", file=sys.stderr)
         return 2
-    return open_chat(cfg, results[pick - 1], session, config)
+    return open_chat(cfg, results[pick - 1], session, config, here=bool(getattr(args, "here", False)))
