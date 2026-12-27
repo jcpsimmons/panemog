@@ -8,6 +8,10 @@ All notable changes to panemog. Versions follow [SemVer](https://semver.org); ta
 - `mog route` sends a task to the right agent on the right machine. A small local model labels the task, your rules pick the target, and live checks skip machines that are offline, busy or missing the repo. It asks before sending unless you set `auto_send`. Start with `mog route --example`, test with `mog route --check`, open it with **Alt+Shift+O** after running `mog setup-zellij`.
 - Agents on other machines: `claude@gpu-box` works in `mog add`, `--agents` and `grid.rows` once `[machines.gpu-box]` is in your config. Claude Code's WAIT and READY flashes come back over SSH with nothing installed on the other machine.
 - `router.toml` beside `config.toml` holds `[router]` and `[machines]`, so private rules stay out of a config you share.
+- `mog yoink` moves Claude Code, Codex and agy chats from loose terminal tabs into the grid, or into a new session with `-N`. Idle chats move right away. Chats that are mid-turn move when the turn ends. Each one resumes with its history, folder, model and permission flags.
+
+### Fixed
+- A Claude pane that resumes its own chat keeps its title instead of resetting to `claude · folder`.
 
 ## [0.9.1] - 2026-12-17
 

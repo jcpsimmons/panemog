@@ -226,6 +226,7 @@ _mog() {
     'add:Spawn a new agent pane and auto-balance the grid'
     'wt:Spawn, list, or clean Git worktree agent panes'
     'worktree:Alias for wt'
+    'yoink:Move agent chats from loose terminal tabs into the grid'
     'clone:Clone a pane directory into a new agent pane'
     'swap:Hot-swap a mid agent in place while keeping its cwd'
     'close:Close fresh or targeted panes and rebalance'
@@ -418,6 +419,16 @@ _mog() {
             '--config[Path to config.toml]:config file:_files' \
             '1:action or branch:(list clean new)' \
             '*:arg:'
+          ;;
+        yoink)
+          _arguments \
+            '(-h --help)'{-h,--help}'[Show help]' \
+            '(-s --session)'{-s,--session}'[Zellij session to move them into]:session:_mog_sessions' \
+            '(-N --new)'{-N,--new}'[Start a new session holding only these chats]' \
+            '--now[Interrupt chats that are mid-turn]' \
+            '--dry-run[List the chats without moving them]' \
+            '--config[Path to config.toml]:config file:_files' \
+            '*:match:(claude codex agy)'
           ;;
         clone)
           _arguments \

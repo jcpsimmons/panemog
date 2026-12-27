@@ -695,6 +695,19 @@ def _cmd_pane_exit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _leave_pane(cfg: dict[str, Any], session: str, pane_id: str, rc: int, *, shell: bool = True) -> int:
+    """Drop the pane's agent state and, when configured, hand the pane to a shell."""
+    if pane_id:
+        set_pane_color(session, pane_id, reset=True)
+        delete_pane_state(session, pane_id)
+    if shell and cfg.get("grid", {}).get("shell_on_exit", True):
+        shell_bin = os.environ.get("SHELL") or "/bin/zsh"
+        if pane_id:
+            rename_pane(session, pane_id, os.path.basename(shell_bin))
+        os.execvp(shell_bin, [shell_bin])
+    return rc
+
+
 def _cmd_pane(args: argparse.Namespace) -> int:
     export_config_env(args.config)  # the agent's hooks and workers inherit it
     cfg = load_config(args.config)
@@ -774,12 +787,28 @@ def _cmd_pane(args: argparse.Namespace) -> int:
         if machine or agent_name == "agy" or uses_generic_watcher(agent_name, cfg):
             ensure_agy_watcher(_resolve_panemog_bin(), session, config_override=args.config)
 
+    if getattr(args, "take", None):
+        from panemog.yoink import take_over
+
+        taken = take_over(agent_name, args.take, str(args.resume or ""), now=bool(args.take_now))
+        if taken is None:
+            return _leave_pane(cfg, session, pane_id, 1)
+        if taken != args.resume:  # the old tab switched chats while this pane waited
+            args.resume = taken
+            if pane_id:
+                pane_state["session_id"] = taken
+                save_pane_state(session, pane_id, pane_state)
+
     redacted = is_redacted(session)
     cmd_list = list(agent_cfg.get("command") or [agent_name]) + list(
         agent_cfg.get("args") or []
     )
     if redacted:
         cmd_list = strip_unsafe_stream_args(cmd_list)
+    if getattr(args, "carry", None):
+        from panemog.yoink import merge_carry
+
+        cmd_list = merge_carry(cmd_list, args.carry)
     resume_arg = str(getattr(args, "resume", None) or "")
     if machine:
         resume_arg = ""
@@ -793,6 +822,8 @@ def _cmd_pane(args: argparse.Namespace) -> int:
             cmd_list += ["--config", args.config]
     if resume_arg and agent_name in ("claude", "agy"):
         cmd_list += ["--resume", resume_arg]
+    elif resume_arg and agent_name == "codex":
+        cmd_list += ["resume", resume_arg]
     orig_cmd = cmd_list[0]
     exe = shutil.which(orig_cmd)
     rc = 0
@@ -868,19 +899,7 @@ def _cmd_pane(args: argparse.Namespace) -> int:
                     else:
                         os.environ[k] = orig_val
 
-    if pane_id:
-        set_pane_color(session, pane_id, reset=True)
-        delete_pane_state(session, pane_id)
-
-    if ran_shell_proxy:
-        return rc
-
-    if cfg.get("grid", {}).get("shell_on_exit", True):
-        shell = os.environ.get("SHELL") or "/bin/zsh"
-        if pane_id:
-            rename_pane(session, pane_id, os.path.basename(shell))
-        os.execvp(shell, [shell])
-    return rc
+    return _leave_pane(cfg, session, pane_id, rc, shell=not ran_shell_proxy)
 
 
 def _next_available_session_name(base: str, existing: dict[str, bool]) -> str:
@@ -1172,6 +1191,8 @@ def _main(argv: list[str] | None = None) -> int:
         return _cmd_balance(args)
     if cmd == "add":
         return _lazy("panemog.adder", "cmd_add")(args, panemog_bin=_resolve_panemog_bin(), balance_fn=_cmd_balance)
+    if cmd == "yoink":
+        return _lazy("panemog.yoink", "cmd_yoink")(args, panemog_bin=_resolve_panemog_bin(), balance_fn=_cmd_balance)
     if cmd in ("wt", "worktree"):
         return _lazy("panemog.worktrees", "cmd_wt")(args, panemog_bin=_resolve_panemog_bin(), balance_fn=_cmd_balance)
     if cmd == "clone":

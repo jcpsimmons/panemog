@@ -249,6 +249,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_add.add_argument("--config", default=argparse.SUPPRESS, help="Path to config.toml")
 
+    p_yoink = sub.add_parser(
+        "yoink",
+        help="Move agent chats from loose terminal tabs into the grid",
+    )
+    p_yoink.add_argument(
+        "match",
+        nargs="*",
+        help="Only chats whose agent, title, tty or folder contains one of these words",
+    )
+    p_yoink.add_argument("-s", "--session", default=argparse.SUPPRESS, help="Zellij session to move them into (created if missing)")
+    p_yoink.add_argument("-N", "--new", action="store_true", default=argparse.SUPPRESS, help="Start a new session holding only these chats")
+    p_yoink.add_argument("--now", action="store_true", help="Interrupt chats that are mid-turn instead of waiting for them")
+    p_yoink.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="List the chats and what would happen, then exit")
+    p_yoink.add_argument("--config", default=argparse.SUPPRESS, help="Path to config.toml")
+
     p_wt = sub.add_parser(
         "wt",
         aliases=["worktree"],
@@ -1312,6 +1327,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_pane.add_argument("--title", default=None, help=argparse.SUPPRESS)
     p_pane.add_argument("--remote-cwd", default=None, help=argparse.SUPPRESS)
     p_pane.add_argument("--first-prompt", default=None, help=argparse.SUPPRESS)
+
+    p_pane.add_argument("--take", default=None, help=argparse.SUPPRESS)
+    p_pane.add_argument("--take-now", action="store_true", help=argparse.SUPPRESS)
+    p_pane.add_argument("--carry", default=None, help=argparse.SUPPRESS)
 
     p_remote = sub.add_parser("_remote", help=argparse.SUPPRESS)
     p_remote.add_argument("--machine", required=True)

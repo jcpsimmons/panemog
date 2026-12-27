@@ -3,7 +3,7 @@ title: Grid control
 nav: Grid control
 order: 50
 summary: Rebalance a chopped grid, add, close, clone and swap agent panes, and give a branch its own worktree pane.
-commands: balance add close clone swap wt
+commands: balance add yoink close clone swap wt
 ---
 
 A grid stays Chad only while the geometry holds. Close a pane, drag a border, or add a seventh agent and the layout goes chopped. These commands spawn, retire and replace panes, and every one that changes the pane count rebalances the grid afterward unless you pass `--no-balance`.
@@ -45,6 +45,26 @@ mog add codex -w fix/auth   # codex in a worktree for fix/auth
 ```
 
 {{help add}}
+
+## `mog yoink`
+
+You ran one agent real quick in a plain tab, then five more, and now you're hunting through tabs like an unc. `mog yoink` moves every loose Claude Code, Codex and agy chat into the grid. Run it from any tab.
+
+```sh
+mog yoink                   # everything into the usual grid, created if it isn't running
+mog yoink -N                # into a new session holding only these chats
+mog yoink codex login       # only chats matching a word: agent, title, tty or folder
+mog yoink --dry-run         # list what would move
+```
+
+A running process can't change terminals, so each chat quits in its old tab and resumes in its pane with its history, folder, model and permission flags. Idle chats move immediately. A chat that is mid-turn or waiting on a permission prompt keeps going in its old tab, and its pane takes over when the turn ends. In that pane, Enter interrupts the turn and moves it now, and Ctrl+C leaves the chat where it is. `--now` interrupts all of them.
+
+- Dev servers and other background commands started by a chat can stop when it quits its old tab.
+- Old tabs stay open at their shell prompt.
+- Chats already in Zellij, chats with no messages yet, suspended jobs (`Ctrl+Z`) and headless runs are left alone.
+- Codex doesn't record which chat a tab has open. Panemog matches by folder and start time, and leaves the tab alone when more than one chat could fit, such as after `/new`.
+
+{{help yoink}}
 
 ## `mog close`
 

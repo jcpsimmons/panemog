@@ -35,7 +35,7 @@
 </header>
 <div class="layout">
 <nav id="side" class="side" aria-label="Docs"><p class="side-h">:help panemog</p><ul><li><a href="/docs/install">Install and setup</a></li><li><a href="/docs/launch">Launch the grid</a></li><li><a href="/docs/share">Share a grid</a></li><li><a href="/docs/attention">Titles and attention</a></li><li><a href="/docs/triage">Triage and peek</a></li><li><a href="/docs/grid" aria-current="page">Grid control</a></li><li><a href="/docs/orchestrate">Orchestrate</a></li><li><a href="/docs/route">Route</a></li><li><a href="/docs/race">Race</a></li><li><a href="/docs/diverge">Divergence</a></li><li><a href="/docs/mouse">Mouse and dictation</a></li><li><a href="/docs/alerts">Sound and alerts</a></li><li><a href="/docs/eye">Eye gaze</a></li><li><a href="/docs/stream">Stream privacy</a></li><li><a href="/docs/serve">Web cockpit</a></li><li><a href="/docs/fun">Fun</a></li><li><a href="/docs/config">Configuration</a></li><li class="sep"><a href="/docs/cli">CLI reference</a></li></ul></nav><main id="main" class="doc"><p class="cmdline">:help grid</p><h1>Grid control</h1><p class="lede">Rebalance a chopped grid, add, close, clone and swap agent panes, and give a branch its own worktree pane.</p><p>A grid stays Chad only while the geometry holds. Close a pane, drag a border, or add a seventh agent and the layout goes chopped. These commands spawn, retire and replace panes, and every one that changes the pane count rebalances the grid afterward unless you pass <code>--no-balance</code>.</p>
-<table class="cmds"><tbody><tr><th><a href="#cmd-balance"><code>mog balance</code></a></th><td>Fix chopped pane geometry and snap open panes into clean rows</td></tr><tr><th><a href="#cmd-add"><code>mog add</code></a></th><td>Spawn a new agent pane in the active tab and auto-balance the grid</td></tr><tr><th><a href="#cmd-close"><code>mog close</code></a></th><td>Close fresh or targeted panes cleanly and rebalance the grid</td></tr><tr><th><a href="#cmd-clone"><code>mog clone</code></a></th><td>Clone a pane's working directory into a new agent pane</td></tr><tr><th><a href="#cmd-swap"><code>mog swap</code></a></th><td>Hot-swap a mid agent in place while keeping its cwd</td></tr><tr><th><a href="#cmd-wt"><code>mog wt</code></a> <span class="alias">(worktree)</span></th><td>Spawn an agent pane in a Git worktree, list worktrees, or clean idle ones</td></tr></tbody></table>
+<table class="cmds"><tbody><tr><th><a href="#cmd-balance"><code>mog balance</code></a></th><td>Fix chopped pane geometry and snap open panes into clean rows</td></tr><tr><th><a href="#cmd-add"><code>mog add</code></a></th><td>Spawn a new agent pane in the active tab and auto-balance the grid</td></tr><tr><th><a href="#cmd-yoink"><code>mog yoink</code></a></th><td>Move agent chats from loose terminal tabs into the grid</td></tr><tr><th><a href="#cmd-close"><code>mog close</code></a></th><td>Close fresh or targeted panes cleanly and rebalance the grid</td></tr><tr><th><a href="#cmd-clone"><code>mog clone</code></a></th><td>Clone a pane's working directory into a new agent pane</td></tr><tr><th><a href="#cmd-swap"><code>mog swap</code></a></th><td>Hot-swap a mid agent in place while keeping its cwd</td></tr><tr><th><a href="#cmd-wt"><code>mog wt</code></a> <span class="alias">(worktree)</span></th><td>Spawn an agent pane in a Git worktree, list worktrees, or clean idle ones</td></tr></tbody></table>
 <p>Pane IDs are Zellij terminal IDs: <code>3</code> and <code>terminal_3</code> mean the same pane. Without <code>-p</code> or a target, commands act on the focused pane. Titles and status come from the live pane state, so they match what the grid header shows.</p>
 <h2 id="cmd-balance"><a class="hash" href="#cmd-balance">#</a><code>mog balance</code></h2>
 <p>Re-lays the active tab as an even grid. The default is <code>isqrt(n)</code> rows with the smaller rows first: 4 panes make 2 + 2, 5 make 2 + 3, 6 make 3 + 3, 7 make 3 + 4, 9 make 3 + 3 + 3. <code>--rows N</code> forces the row count, <code>--cols N</code> caps columns per row (pass at most one). <code>--dry-run</code> prints the generated KDL layout instead of applying it.</p>
@@ -84,6 +84,29 @@ options:
                         Create or reuse a Git worktree for BRANCH and launch the pane
                         there
   --base BASE_REF       Base Git ref when creating a new branch with --worktree
+  --config CONFIG       Path to config.toml</code></pre></details>
+<h2 id="cmd-yoink"><a class="hash" href="#cmd-yoink">#</a><code>mog yoink</code></h2>
+<p>You ran one agent real quick in a plain tab, then five more, and now you're hunting through tabs like an unc. <code>mog yoink</code> moves every loose Claude Code, Codex and agy chat into the grid. Run it from any tab.</p>
+<pre><code class="lang-sh">mog yoink                   # everything into the usual grid, created if it isn&#x27;t running
+mog yoink -N                # into a new session holding only these chats
+mog yoink codex login       # only chats matching a word: agent, title, tty or folder
+mog yoink --dry-run         # list what would move</code></pre>
+<p>A running process can't change terminals, so each chat quits in its old tab and resumes in its pane with its history, folder, model and permission flags. Idle chats move immediately. A chat that is mid-turn or waiting on a permission prompt keeps going in its old tab, and its pane takes over when the turn ends. In that pane, Enter interrupts the turn and moves it now, and Ctrl+C leaves the chat where it is. <code>--now</code> interrupts all of them.</p>
+<ul><li>Dev servers and other background commands started by a chat can stop when it quits its old tab.</li><li>Old tabs stay open at their shell prompt.</li><li>Chats already in Zellij, chats with no messages yet, suspended jobs (<code>Ctrl+Z</code>) and headless runs are left alone.</li><li>Codex doesn't record which chat a tab has open. Panemog matches by folder and start time, and leaves the tab alone when more than one chat could fit, such as after <code>/new</code>.</li></ul>
+<details class="help" open><summary><code>mog yoink --help</code></summary><pre><code>usage: mog yoink [-h] [-s SESSION] [-N] [--now] [--dry-run] [--config CONFIG]
+                 [match ...]
+
+positional arguments:
+  match                 Only chats whose agent, title, tty or folder contains one of
+                        these words
+
+options:
+  -h, --help            show this help message and exit
+  -s, --session SESSION
+                        Zellij session to move them into (created if missing)
+  -N, --new             Start a new session holding only these chats
+  --now                 Interrupt chats that are mid-turn instead of waiting for them
+  --dry-run             List the chats and what would happen, then exit
   --config CONFIG       Path to config.toml</code></pre></details>
 <h2 id="cmd-close"><a class="hash" href="#cmd-close">#</a><code>mog close</code></h2>
 <p>Closes panes safely and rebalances what is left. Pick the target one way:</p>
@@ -188,7 +211,7 @@ options:
 auto_pane = true           # false turns fork panes off
 split_direction = &quot;right&quot;  # right, down, or auto (picks from the pane shape)
 rebalance = false          # true runs mog balance after the split</code></pre>
-<p>Fork panes always pass an explicit split direction, so they never stack. They are not rebalanced unless <code>rebalance</code> is on; run <code>mog balance</code> when you want the grid back to even.</p><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/triage">&larr; Triage and peek</a><a class="next" href="/docs/orchestrate">Send, blast, relay, queue &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-balance"><code>mog balance</code></a></li><li class="l2"><a href="#cmd-add"><code>mog add</code></a></li><li class="l2"><a href="#cmd-close"><code>mog close</code></a></li><li class="l2"><a href="#cmd-clone"><code>mog clone</code></a></li><li class="l2"><a href="#cmd-swap"><code>mog swap</code></a></li><li class="l2"><a href="#cmd-wt"><code>mog wt</code></a></li><li class="l2"><a href="#pane-forks">Pane forks</a></li></ul></nav></div>
+<p>Fork panes always pass an explicit split direction, so they never stack. They are not rebalanced unless <code>rebalance</code> is on; run <code>mog balance</code> when you want the grid back to even.</p><nav class="pager" aria-label="Pages"><a class="prev" href="/docs/triage">&larr; Triage and peek</a><a class="next" href="/docs/orchestrate">Send, blast, relay, queue &rarr;</a></nav></main><nav class="toc" aria-label="On this page"><p class="side-h">on this page</p><ul><li class="l2"><a href="#cmd-balance"><code>mog balance</code></a></li><li class="l2"><a href="#cmd-add"><code>mog add</code></a></li><li class="l2"><a href="#cmd-yoink"><code>mog yoink</code></a></li><li class="l2"><a href="#cmd-close"><code>mog close</code></a></li><li class="l2"><a href="#cmd-clone"><code>mog clone</code></a></li><li class="l2"><a href="#cmd-swap"><code>mog swap</code></a></li><li class="l2"><a href="#cmd-wt"><code>mog wt</code></a></li><li class="l2"><a href="#pane-forks">Pane forks</a></li></ul></nav></div>
 <footer class="foot">
   <p>Generated from <code>docs/pages</code> and the live <code>mog</code> argparse tree by <code>scripts/build_docs.py</code>.
   <a href="https://github.com/jcpsimmons/panemog/tree/master/docs/pages/grid.md" rel="noopener">Edit this page</a>.</p>

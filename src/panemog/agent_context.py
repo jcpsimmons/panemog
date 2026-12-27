@@ -398,6 +398,11 @@ _CHEAT_SHEET_GROUPS: tuple[dict[str, Any], ...] = (
                 "summary": "Spawn a new agent pane (optionally in a worktree) and balance grid.",
             },
             {
+                "name": "yoink",
+                "usage": "mog yoink [MATCH...] [-s SESSION] [-N] [--now] [--dry-run]",
+                "summary": "Move agent chats from loose terminal tabs into the grid.",
+            },
+            {
                 "name": "wt",
                 "usage": "mog wt [BRANCH|list|clean|new] [AGENT] [-C DIR] [--base REF] [-f] [-y] [--dry-run] [--json]",
                 "summary": "Create/reuse a Git worktree pane, list worktrees, or clean idle ones.",

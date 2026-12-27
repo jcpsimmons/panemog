@@ -643,8 +643,10 @@ def handle_claude_hook(
             apply_fresh_state(cfg, session, pane_id, "claude", session_id=sid, cwd=cwd)
             return
         _clear_flash(state)
+        # A chat resumed into its own pane (mog yoink, forks) keeps the title it came with.
+        same_chat = source == "compact" or (source == "resume" and not session_title and existing_sid == sid)
         if not _is_title_locked(state) and not (
-            source == "compact"
+            same_chat
             and state.get("title")
             and state.get("title_source") in ("llm", "session")
         ):

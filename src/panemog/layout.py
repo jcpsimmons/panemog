@@ -19,8 +19,10 @@ _PANE_VALUE_FLAGS = frozenset({
     "--resume",
     "--attach",
     "--title",
+    "--take",
+    "--carry",
 })
-_PANE_BOOL_FLAGS = frozenset({"--no-agent-context"})
+_PANE_BOOL_FLAGS = frozenset({"--no-agent-context", "--take-now"})
 _PANE_FLAG_RE = re.compile(
     r"(?:^|\s)("
     + "|".join(re.escape(f) for f in sorted(_PANE_VALUE_FLAGS | _PANE_BOOL_FLAGS))

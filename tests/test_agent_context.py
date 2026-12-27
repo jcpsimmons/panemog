@@ -46,6 +46,7 @@ EXPECTED_COMMANDS = (
     "focus",
     "zoom",
     "add",
+    "yoink",
     "wt",
     "clone",
     "swap",
