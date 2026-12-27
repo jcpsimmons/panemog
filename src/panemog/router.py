@@ -30,13 +30,21 @@ from panemog.machines import (
     repo_root,
     split,
     supports_first_prompt,
+    supports_model,
     wait_until_ready,
     write_first_prompt,
 )
 from panemog.state import list_pane_states, load_pane_state, log, normalize_pane_id, save_pane_state, state_dir
 
 EXAMPLE_PATH = Path(__file__).parent / "assets" / "router.example.toml"
-_RULE_KEYS = {"name", "to", "when", "match", "repo", "needs_repo"}
+_RULE_KEYS = {"name", "to", "find", "when", "match", "repo", "needs_repo"}
+_TARGET_KEYS = {"agent", "model", "effort", "check"}
+_FILLER = frozenset(
+    "a about again agent an and any are at back can chat continue conversation could did do does doing find for from "
+    "get had have how i im in is it its last left let lets me my of off on open our out pick please resume session "
+    "stuff talk talked talking tell that the thing things this to today up us was we were what whats when where wheres "
+    "which with work worked working yesterday you your".split()
+)
 _MAX_TASK_CHARS = 6000
 
 
@@ -67,6 +75,29 @@ def _as_list(value: Any) -> list[str]:
     return [str(v) for v in value] if isinstance(value, list) else [str(value)]
 
 
+def _targets(value: Any, where: str) -> list[dict[str, str]]:
+    """Return targets as ``{target, model, effort, check}`` from strings or tables."""
+    out: list[dict[str, str]] = []
+    for raw in value if isinstance(value, list) else [value]:
+        entry = raw if isinstance(raw, dict) else {"agent": raw}
+        unknown = set(entry) - _TARGET_KEYS
+        if unknown:
+            raise RouterError(f"{where}: unknown target key {sorted(unknown)[0]!r}.")
+        t = {k: str(entry.get(k) or "").strip() for k in ("model", "effort", "check")}
+        t["target"] = str(entry.get("agent") or "").strip()
+        agent = split(t["target"])[0]
+        if (t["model"] or t["effort"]) and agent and not supports_model(agent):
+            raise RouterError(f"{where}: can't set a model or effort for {agent!r}. Put it in the agent's command.")
+        out.append(t)
+    return out
+
+
+def search_words(task: str) -> list[str]:
+    """The words of a task worth searching old chats for."""
+    words = [w for w in re.findall(r"[\w.-]+", task.lower().replace("'", "").replace("\u2019", "")) if w.strip(".-")]
+    return [w.strip(".-") for w in words if w.strip(".-") not in _FILLER]
+
+
 def validate_router(cfg: dict[str, Any]) -> tuple[dict[str, dict[str, str]], list[dict[str, Any]]]:
     """Return ``(labels, rules)`` or raise RouterError naming the first problem."""
     router = cfg.get("router") or {}
@@ -94,11 +125,13 @@ def validate_router(cfg: dict[str, Any]) -> tuple[dict[str, dict[str, str]], lis
         unknown = set(raw) - _RULE_KEYS
         if unknown:
             raise RouterError(f"{where}: unknown key {sorted(unknown)[0]!r}.")
-        if not raw.get("to"):
-            raise RouterError(f"{where}: needs to = [\"agent@machine\"].")
-        rule = {**raw, "name": str(raw.get("name") or f"rule {i}"), "to": _as_list(raw["to"])}
-        for target in rule["to"]:
-            check_target(target, where)
+        find = raw.get("find") is True
+        if find == bool(raw.get("to")):
+            raise RouterError(f"{where}: needs to = [\"agent@machine\"], or find = true.")
+        targets = [] if find else _targets(raw["to"], where)
+        rule = {**raw, "name": str(raw.get("name") or f"rule {i}"), "find": find, "to": targets}
+        for t in targets:
+            check_target(t["target"], where)
         when = raw.get("when") or {}
         if not isinstance(when, dict):
             raise RouterError(f"{where}: when must be a table like {{ kind = \"gpu\" }}.")
@@ -117,8 +150,8 @@ def validate_router(cfg: dict[str, Any]) -> tuple[dict[str, dict[str, str]], lis
             except re.error as exc:
                 raise RouterError(f"{where}: bad match pattern: {exc}") from None
         rules.append(rule)
-    for target in _as_list(router.get("fallback") or []):
-        check_target(target, "fallback")
+    for t in _targets(router.get("fallback") or [], "fallback"):
+        check_target(t["target"], "fallback")
     return labels, rules
 
 
@@ -317,14 +350,14 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
     labels, rules = validate_router(cfg)
     root = repo_root(cwd)
     repo = os.path.basename(root)
-    fallback = _as_list(router.get("fallback") or [])
+    fallback = _targets(router.get("fallback") or [], "fallback")
     notes: list[str] = []
     answers: list[dict[str, str]] = []
     rule: dict[str, Any] | None = None
     clear = True
 
     if forced:
-        targets = [forced]
+        targets = _targets(forced, "--to")
         split_name = split(forced)[1]
         machine_config(cfg, split_name)
         reason = "you picked it"
@@ -342,19 +375,24 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
             clear = False
         reason = rule["name"] if rule else "no rule matched"
         targets = list(rule["to"]) if rule else []
-        targets += [t for t in fallback if t not in targets]
+        if not (rule and rule["find"]):
+            named = {t["target"] for t in targets}
+            targets += [t for t in fallback if t["target"] not in named]
 
     needs_repo = bool(rule.get("needs_repo", True)) if rule else True
     by_machine: dict[str, list[str]] = {}
+    checks: dict[str, list[str]] = {}
     for t in targets:
-        agent, machine = split(t)
+        agent, machine = split(t["target"])
         by_machine.setdefault(machine, []).append(agent)
+        if t["check"]:
+            checks.setdefault(machine, []).append(t["check"])
     dirs = {m: (cwd if m == LOCAL else remote_dir(cfg, m, cwd)) for m in by_machine}
     probes: dict[str, dict[str, Any]] = {}
     if by_machine:
         with ThreadPoolExecutor(max_workers=len(by_machine)) as pool:
             futures = {
-                m: pool.submit(probe, cfg, m, agents, dirs[m]) for m, agents in by_machine.items()
+                m: pool.submit(probe, cfg, m, agents, dirs[m], **({"checks": checks[m]} if m in checks else {})) for m, agents in by_machine.items()
             }
             probes = {m: f.result() for m, f in futures.items()}
 
@@ -362,11 +400,11 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
     # computer's plans unless they say they sign in to their own.
     limit = float(router.get("plan_limit_percent", 95))
     shared = {m for m in by_machine if m == LOCAL or not machine_config(cfg, m).get("separate_plans")}
-    usage = plan_usage([split(t)[0] for t in targets if split(t)[1] in shared]) if limit and not forced else {}
+    usage = plan_usage([split(t["target"])[0] for t in targets if split(t["target"])[1] in shared]) if limit and not forced else {}
 
     options: list[dict[str, Any]] = []
     for t in targets:
-        agent, machine = split(t)
+        agent, machine = split(t["target"])
         p = probes[machine]
         directory = dirs[machine]
         problem = ""
@@ -376,6 +414,8 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
             problem = "busy (its check failed)"
         elif agent not in p["agents"]:
             problem = f"{agent} is not installed there"
+        elif t["check"] and t["check"] not in p.get("passed", ()):
+            problem = "busy (this target's check failed)"
         elif machine != LOCAL and root and not (directory and p["dir"]):
             if needs_repo:
                 problem = f"no copy of {repo} there"
@@ -383,7 +423,10 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
         if not problem and machine in shared and agent in usage and usage[agent]["used"] >= limit:
             problem = f"out of capacity: {describe(agent, usage[agent])}"
         options.append(
-            {"target": t, "agent": agent, "machine": machine, "dir": directory, "problem": problem}
+            {
+                "target": t["target"], "agent": agent, "machine": machine, "dir": directory,
+                "model": t["model"], "effort": t["effort"], "problem": problem,
+            }
         )
 
     chosen = next((o for o in options if not o["problem"]), None)
@@ -394,7 +437,7 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
             options.append(chosen)
             notes.append(f"{full['agent']} is out of capacity, so this is the agent with the most left")
             clear = False
-    if chosen and rule and chosen["target"] not in [*rule["to"], *(o["target"] for o in options[len(targets):])]:
+    if chosen and rule and chosen["target"] not in [*(t["target"] for t in rule["to"]), *(o["target"] for o in options[len(targets):])]:
         notes.append("nothing in the matching rule is available, so this is the fallback")
         clear = False
     if chosen and chosen["machine"] != LOCAL and root and chosen["dir"]:
@@ -412,6 +455,7 @@ def plan_route(cfg: dict[str, Any], task: str, cwd: str, *, forced: str = "") ->
         "options": options,
         "chosen": chosen,
         "clear": bool(clear and chosen),
+        "find": bool(rule and rule["find"]),
         "notes": notes,
     }
 
@@ -428,7 +472,10 @@ def _other_plan(
     best = min((a for a in usage if a in installed), key=lambda a: usage[a]["used"], default=None)
     if best is None:
         return None
-    return {"target": best + suffix, "agent": best, "machine": machine, "dir": full["dir"], "problem": ""}
+    return {
+        "target": best + suffix, "agent": best, "machine": machine, "dir": full["dir"],
+        "model": "", "effort": "", "problem": "",
+    }
 
 
 # ---- sending -------------------------------------------------------------------
@@ -448,6 +495,8 @@ def find_reusable_pane(
         if time.time() - float(st.get("status_since") or 0) < 3:
             continue  # just opened or just cleared: may not be taking input yet
         if st.get("agent") != option["agent"] or (st.get("machine") or LOCAL) != option["machine"]:
+            continue
+        if any((st.get(k) or "") != option.get(k, "") for k in ("model", "effort")):
             continue
         if option["machine"] == LOCAL:
             same = os.path.realpath(str(st.get("cwd") or "")) == os.path.realpath(cwd)
@@ -477,6 +526,7 @@ def send_route(
         ok, result = spawn_agent_pane(
             cfg, session, option["target"], cwd=plan["cwd"], config_arg=config_arg,
             remote_cwd=option["dir"] if option["machine"] != LOCAL else None, first_prompt=first,
+            extra=[p for k in ("model", "effort") if option.get(k) for p in (f"--{k}", option[k])],
         )
         if not ok:
             from panemog.machines import take_first_prompt
@@ -510,15 +560,23 @@ def render_plan(plan: dict[str, Any], *, redacted: bool = False) -> str:
     """Return the human-readable plan."""
     lines: list[str] = []
     chosen = plan["chosen"]
-    lines.append(f"-> {chosen['target']}" if chosen else "-> nowhere: every target is unavailable")
+    if plan.get("find"):
+        lines.append("-> an earlier chat")
+    else:
+        lines.append(f"-> {_label(chosen)}" if chosen else "-> nowhere: every target is unavailable")
     lines.append(f"   why: {plan['reason']}")
     if plan["labels"]:
         lines.append("   labels: " + ", ".join(f"{k}={v}" for k, v in plan["labels"].items()))
     for i, opt in enumerate(plan["options"], 1):
         mark = "*" if opt is chosen else " "
-        lines.append(f"   {mark} {i}. {opt['target']}" + (f"  - {_problem(opt, redacted)}" if opt["problem"] else ""))
+        lines.append(f"   {mark} {i}. {_label(opt)}" + (f"  - {_problem(opt, redacted)}" if opt["problem"] else ""))
     lines += [f"   note: {n}" for n in plan["notes"]]
     return "\n".join(lines)
+
+
+def _label(opt: dict[str, Any]) -> str:
+    launch = " ".join(v for v in (opt.get("model"), opt.get("effort")) if v)
+    return opt["target"] + (f" ({launch})" if launch else "")
 
 
 def _problem(opt: dict[str, Any], redacted: bool) -> str:
@@ -648,7 +706,16 @@ def cmd_route(args: argparse.Namespace) -> int:
     if not use_json:
         print(render_plan(plan, redacted=redacted))
     code = 0
-    if dry:
+    if plan["find"]:
+        if not dry and not use_json:
+            from panemog.find import cmd_find
+
+            words = search_words(task)
+            return finish(cmd_find(argparse.Namespace(
+                words=words, open=None, limit=8, session=session, refresh=False, stop=False, json=False,
+                config=config_arg,
+            )))
+    elif dry:
         pass
     elif not choice and not (tty and any(not o["problem"] for o in plan["options"])):
         code = 1

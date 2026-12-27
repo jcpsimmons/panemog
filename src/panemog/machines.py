@@ -44,7 +44,15 @@ _REMOTE_PAYLOAD_KEYS = (
 )
 
 # Flags that start an interactive session with a first prompt.
-_PROMPT_FLAGS: dict[str, list[str]] = {"claude": ["--"], "codex": ["--"], "agy": ["-i"]}
+_PROMPT_FLAGS: dict[str, list[str]] = {"claude": ["--"], "codex": ["--"], "agy": ["-i"], "hermes": ["chat", "-q"]}
+
+# How each agent takes a model and an effort level at launch.
+_MODEL_FLAGS: dict[str, tuple[list[str], list[str]]] = {
+    "claude": (["--model", "{}"], ["--effort", "{}"]),
+    "codex": (["--model", "{}"], ["-c", "model_reasoning_effort={}"]),
+    "agy": (["--model", "{}"], ["--effort", "{}"]),
+    "hermes": (["--model", "{}"], ["--reasoning", "{}"]),
+}
 
 _SENDER_PY = (
     "import json,socket,sys\n"
@@ -152,11 +160,17 @@ def probe(
     directory: str = "",
     *,
     timeout: float = 12.0,
+    checks: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Check a machine live: reachable, its ``check`` command passes, folder and agents exist."""
+    """Check a machine live: reachable, its ``check`` command passes, folder and agents exist.
+
+    ``checks`` are extra commands from single targets; ``out["passed"]`` lists those that exited 0.
+    """
     out: dict[str, Any] = {
         "machine": machine, "up": False, "ready": False, "dir": not directory, "agents": [], "error": "",
+        "passed": [],
     }
+    checks = list(dict.fromkeys(checks or []))
     try:
         mc = machine_config(cfg, machine)
         commands = {}
@@ -177,18 +191,23 @@ def probe(
         out["up"] = True
         out["dir"] = not directory or os.path.isdir(os.path.expanduser(directory))
         out["agents"] = [a for a, exe in commands.items() if shutil.which(exe)]
-        out["ready"] = True
-        if check:
+
+        def passes(command: str) -> bool:
             try:
-                out["ready"] = subprocess.run(
-                    ["/bin/sh", "-c", check], capture_output=True, timeout=timeout
+                return subprocess.run(
+                    ["/bin/sh", "-c", command], stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout
                 ).returncode == 0
             except (OSError, subprocess.SubprocessError):
-                out["ready"] = False
+                return False
+
+        out["ready"] = not check or passes(check)
+        out["passed"] = [c for c in checks if passes(c)]
         return out
 
     lines = ["echo MOG_UP"]
     lines.append(f"if ( {check}\n) >/dev/null 2>&1; then echo MOG_READY; fi" if check else "echo MOG_READY")
+    for i, extra in enumerate(checks):
+        lines.append(f"if ( {extra}\n) >/dev/null 2>&1; then echo MOG_CHECK {i}; fi")
     if directory:
         lines.append(f"if test -d {quote_remote_path(directory)}; then echo MOG_DIR; fi")
     for a, exe in commands.items():
@@ -211,6 +230,7 @@ def probe(
     seen = {line.strip() for line in res.stdout.splitlines()}
     out["up"] = "MOG_UP" in seen
     out["ready"] = "MOG_READY" in seen
+    out["passed"] = [c for i, c in enumerate(checks) if f"MOG_CHECK {i}" in seen]
     out["dir"] = out["dir"] or "MOG_DIR" in seen
     out["agents"] = [a for a in commands if f"MOG_AGENT {a}" in seen]
     if not out["up"]:
@@ -226,8 +246,47 @@ def supports_first_prompt(agent: str) -> bool:
     return agent in _PROMPT_FLAGS
 
 
-def first_prompt_args(agent: str, text: str) -> list[str]:
-    return [*_PROMPT_FLAGS[agent], text] if text and agent in _PROMPT_FLAGS else []
+def first_prompt_args(agent: str, text: str, command: list[str] | None = None) -> list[str]:
+    if not text or agent not in _PROMPT_FLAGS:
+        return []
+    flags = _PROMPT_FLAGS[agent]
+    if agent == "hermes" and "chat" in (command or []):
+        flags = flags[1:]
+    return [*flags, text]
+
+
+def supports_model(agent: str) -> bool:
+    return agent in _MODEL_FLAGS
+
+
+def with_model(agent: str, command: list[str], model: str = "", effort: str = "") -> list[str]:
+    """Add a model and effort level to a launch command, replacing any it already has."""
+    if agent not in _MODEL_FLAGS or not (model or effort):
+        return list(command)
+    out = list(command)
+    if agent == "hermes" and "chat" not in out:
+        out.append("chat")
+    for template, value in zip(_MODEL_FLAGS[agent], (model, effort)):
+        if not value:
+            continue
+        flag, wanted = template[0], template[1].format(value)
+        key = wanted.partition("=")[0] + "=" if flag == "-c" else ""
+        names = {"--model": ("--model", "-m"), "-c": ("-c", "--config")}.get(flag, (flag,))
+        kept: list[str] = []
+        i = 0
+        while i < len(out):
+            tok = out[i]
+            nxt = out[i + 1] if i + 1 < len(out) else ""
+            if tok in names and (not key or nxt.startswith(key)):
+                i += 2
+                continue
+            if not key and tok.startswith(f"{flag}="):
+                i += 1
+                continue
+            kept.append(tok)
+            i += 1
+        out = [*kept, flag, wanted]
+    return out
 
 
 def write_first_prompt(text: str) -> str:
@@ -269,7 +328,7 @@ def build_remote_script(agent: str, command: list[str], directory: str, sock: st
             for ev in CLAUDE_HOOK_EVENTS
         }
         argv += ["--settings", json.dumps({"hooks": hooks})]
-    argv += first_prompt_args(agent, prompt)
+    argv += first_prompt_args(agent, prompt, argv)
     qdir = quote_remote_path(directory)
     missing = shlex.quote(f"[panemog] folder not found on this machine: {directory or '~'}")
     return "\n".join(
@@ -399,6 +458,7 @@ def cmd_remote(args: argparse.Namespace) -> int:
     except MachineError as exc:
         print(f"[panemog] {exc}", file=sys.stderr)
         return 2
+    command = with_model(args.agent, command, getattr(args, "model", "") or "", getattr(args, "effort", "") or "")
     if getattr(args, "resume", None):
         command = [*command, "resume" if args.agent == "codex" else "--resume", args.resume]
     prompt = take_first_prompt(getattr(args, "first_prompt", None))

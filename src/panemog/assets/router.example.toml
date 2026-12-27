@@ -55,6 +55,11 @@ match = '\bon the gpu box\b'                   # a regular expression; needs no 
 to = ["claude@gpu-box"]
 
 [[router.rules]]
+name = "pick up an earlier chat"
+match = '\bwhere were we\b'
+find = true                                    # searches old chats with `mog find`
+
+[[router.rules]]
 name = "infra repos build on the server"
 repo = ["infra-*", "website"]                  # name of the repo you're in
 to = ["codex@build-server", "codex"]
@@ -73,4 +78,7 @@ needs_repo = false                             # fine to start without a copy of
 [[router.rules]]
 name = "everything big"
 when = { size = "large" }
-to = ["claude"]
+to = [                                         # a table sets the model, effort or a check
+    { agent = "claude", model = "opus", effort = "high" },
+    { agent = "codex", effort = "high", check = "test ! -e ~/.keep-codex-free" },
+]

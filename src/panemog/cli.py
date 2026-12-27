@@ -764,6 +764,9 @@ def _cmd_pane(args: argparse.Namespace) -> int:
         }
         if machine:
             pane_state.update(machine=machine, remote_cwd=remote_cwd)
+        model, effort = getattr(args, "model", "") or "", getattr(args, "effort", "") or ""
+        if model or effort:
+            pane_state.update(model=model, effort=effort)
         if locked:
             pane_state["title_locked"] = True
         status0 = "idle" if resume_id else "fresh"
@@ -809,7 +812,12 @@ def _cmd_pane(args: argparse.Namespace) -> int:
         from panemog.yoink import merge_carry
 
         cmd_list = merge_carry(cmd_list, args.carry)
+    from panemog.machines import with_model
+
+    launch = (str(getattr(args, "model", "") or ""), str(getattr(args, "effort", "") or ""))
     resume_arg = str(getattr(args, "resume", None) or "")
+    if not machine:
+        cmd_list = with_model(agent_name, cmd_list, *launch)
     if machine:
         resume_arg = ""
         cmd_list = [
@@ -820,6 +828,9 @@ def _cmd_pane(args: argparse.Namespace) -> int:
             cmd_list += ["--first-prompt", args.first_prompt]
         if getattr(args, "resume", None):
             cmd_list += ["--resume", args.resume]
+        for flag, value in zip(("--model", "--effort"), launch):
+            if value:
+                cmd_list += [flag, value]
         if args.config:
             cmd_list += ["--config", args.config]
     if resume_arg and agent_name in ("claude", "agy"):
@@ -846,7 +857,7 @@ def _cmd_pane(args: argparse.Namespace) -> int:
         if getattr(args, "first_prompt", None) and not machine:
             from panemog.machines import first_prompt_args, take_first_prompt
 
-            cmd_list += first_prompt_args(agent_name, take_first_prompt(args.first_prompt))
+            cmd_list += first_prompt_args(agent_name, take_first_prompt(args.first_prompt), cmd_list)
         if machine:
             ctx_env["PANEMOG_REMOTE_CWD"] = remote_cwd
         attach_id = str(getattr(args, "attach", None) or "")

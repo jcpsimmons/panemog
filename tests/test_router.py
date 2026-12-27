@@ -71,7 +71,7 @@ class RouterCase(unittest.TestCase):
         probes = probes or {}
         with (
             mock.patch.object(router, "label_task", return_value=(list(answers), "")) as lt,
-            mock.patch.object(router, "probe", side_effect=lambda c, m, a, d: probes.get(m) or up(m, a)),
+            mock.patch.object(router, "probe", side_effect=lambda c, m, a, d, **_: probes.get(m) or up(m, a)),
             mock.patch.object(router, "unsynced_note", return_value=note),
         ):
             plan = router.plan_route(self.cfg, task, str(self.repo), **kw)
@@ -197,6 +197,44 @@ class PlanTests(RouterCase):
         self.assertFalse(self.model_called)
         self.assertEqual(plan["chosen"]["target"], "codex@box")
 
+    def test_target_tables_carry_model_effort_and_check(self) -> None:
+        self.cfg["router"]["rules"][0]["to"] = [
+            {"agent": "codex", "model": "m1", "effort": "max", "check": "idle"}, {"agent": "claude@box", "effort": "high"},
+        ]
+        plan = self.plan("on the box", probes={"local": up("local", ["codex", "claude"], passed=["idle"])})
+        self.assertEqual([plan["chosen"][k] for k in ("target", "model", "effort")], ["codex", "m1", "max"])
+        self.assertIn("codex (m1 max)", router.render_plan(plan))
+        plan = self.plan("on the box", probes={"local": up("local", ["codex", "claude"], passed=[])})
+        self.assertIn("busy", plan["options"][0]["problem"])
+        self.assertEqual((plan["chosen"]["target"], plan["chosen"]["effort"], plan["clear"]), ("claude@box", "high", True))
+
+    def test_bad_targets_name_the_problem(self) -> None:
+        for to, text in (
+            ([{"agent": "codex", "modle": "x"}], "modle"),
+            ([{"agent": "grok", "model": "x"}], "can't set a model"),
+            ([{"model": "x"}], "no agent name"),
+        ):
+            self.cfg["router"]["rules"][0]["to"] = to
+            with self.assertRaisesRegex(router.RouterError, text):
+                router.validate_router(self.cfg)
+
+    def test_find_rule_searches_old_chats(self) -> None:
+        self.cfg["router"]["rules"].insert(0, {"name": "earlier", "find": True, "match": "where were we"})
+        plan = self.plan("where were we on the tax stuff")
+        self.assertEqual((plan["find"], plan["chosen"], plan["options"]), (True, None, []))
+        self.assertEqual(router.search_words("Where were we on the tax stuff?"), ["tax"])
+        args = argparse.Namespace(task=["where were we on the tax stuff"], cwd=str(self.repo), session="s")
+        with (
+            mock.patch.object(router, "load_config", return_value=self.cfg),
+            mock.patch("panemog.find.cmd_find", return_value=0) as find,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(router.cmd_route(args), 0)
+        self.assertEqual((find.call_args[0][0].words, find.call_args[0][0].session), (["tax"], "s"))
+        self.cfg["router"]["rules"][0]["to"] = ["claude"]
+        with self.assertRaisesRegex(router.RouterError, "find = true"):
+            router.validate_router(self.cfg)
+
     def test_command_never_sends_without_a_yes(self) -> None:
         args = argparse.Namespace(task=["on the box"], cwd=str(self.repo), json=True)
         with (
@@ -224,7 +262,36 @@ class ReuseTests(RouterCase):
         self.assertEqual(router.find_reusable_pane(self.cfg, "s", opt, str(self.repo), {"1"}), "")
 
 
+    def test_pane_on_another_model_is_not_reused(self) -> None:
+        save_pane_state("s", "1", {
+            "session": "s", "pane_id": "1", "agent": "claude", "status": "fresh", "status_since": 1.0,
+            "cwd": str(self.repo), "model": "opus", "effort": "high",
+        })
+        opt = {"agent": "claude", "machine": "local", "dir": "", "model": "opus", "effort": "high"}
+        find = lambda o: router.find_reusable_pane(self.cfg, "s", o, str(self.repo), {"1"})  # noqa: E731
+        self.assertEqual(find(opt), "1")
+        self.assertEqual(find({**opt, "effort": "low"}), "")
+        self.assertEqual(find({**opt, "model": "", "effort": ""}), "")
+
+
 class MachineTests(RouterCase):
+    def test_model_flags_replace_the_ones_already_there(self) -> None:
+        w = machines.with_model
+        self.assertEqual(w("claude", ["claude", "--model", "a", "-x"], "b", "high"), ["claude", "-x", "--model", "b", "--effort", "high"])
+        self.assertEqual(
+            w("codex", ["codex", "-c", "model_reasoning_effort=low", "-c", "a=1", "-m", "old"], "new", "max"),
+            ["codex", "-c", "a=1", "--model", "new", "-c", "model_reasoning_effort=max"],
+        )
+        self.assertEqual(w("agy", ["agy", "--model=x"], "", ""), ["agy", "--model=x"])
+        self.assertEqual(w("agy", ["agy", "--model=x"], "y", ""), ["agy", "--model", "y"])
+        hermes = w("hermes", ["hermes"], "", "low")
+        self.assertEqual(hermes + machines.first_prompt_args("hermes", "hi", hermes), ["hermes", "chat", "--reasoning", "low", "-q", "hi"])
+        self.assertEqual(machines.first_prompt_args("hermes", "hi", ["hermes"]), ["chat", "-q", "hi"])
+
+    def test_target_checks_run_on_this_machine(self) -> None:
+        got = machines.probe(self.cfg, "local", [], checks=["true", "false"])
+        self.assertEqual((got["ready"], got["passed"]), (True, ["true"]))
+
     def test_remote_dir_mapping(self) -> None:
         (self.repo / "src").mkdir()
         self.assertEqual(machines.remote_dir(self.cfg, "box", str(self.repo / "src")), "~/code/api/src")

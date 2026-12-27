@@ -23,6 +23,8 @@ _PANE_VALUE_FLAGS = frozenset({
     "--carry",
     "--remote-cwd",
     "--first-prompt",
+    "--model",
+    "--effort",
 })
 _PANE_BOOL_FLAGS = frozenset({"--no-agent-context", "--take-now"})
 _PANE_FLAG_RE = re.compile(

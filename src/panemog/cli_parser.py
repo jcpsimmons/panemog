@@ -1340,6 +1340,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_pane.add_argument("--title", default=None, help=argparse.SUPPRESS)
     p_pane.add_argument("--remote-cwd", default=None, help=argparse.SUPPRESS)
     p_pane.add_argument("--first-prompt", default=None, help=argparse.SUPPRESS)
+    p_pane.add_argument("--model", default="", help=argparse.SUPPRESS)
+    p_pane.add_argument("--effort", default="", help=argparse.SUPPRESS)
 
     p_pane.add_argument("--take", default=None, help=argparse.SUPPRESS)
     p_pane.add_argument("--take-now", action="store_true", help=argparse.SUPPRESS)
@@ -1350,6 +1352,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_remote.add_argument("--agent", required=True)
     p_remote.add_argument("--dir", default="")
     p_remote.add_argument("--first-prompt", default=None)
+    p_remote.add_argument("--model", default="")
+    p_remote.add_argument("--effort", default="")
     p_remote.add_argument("--resume", default=None)
     p_remote.add_argument("--config")
 

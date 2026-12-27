@@ -39,6 +39,8 @@ mog route --check                                 # test the rules, model and ma
 3. **The first matching rule wins.** Its `to` list is tried in order, then `fallback`.
 4. **Live checks drop bad targets.** A machine is skipped when it's offline, its `check` command fails, the agent isn't installed or it has no copy of the repo you're in.
 
+If a target has its own `check`, that runs too, on the target's machine. A rule with `find = true` goes to an earlier chat instead: it hands your words to `mog find`.
+
 The model labels every task twice, the second time with the choices in reverse order. If the two answers lead to different rules, the pick isn't clear. It also isn't clear when no rule matched, when only the fallback was available, or when the other machine wouldn't have your uncommitted or unpushed work.
 
 By default `mog route` always asks. With `auto_send = true` it sends clear picks and asks about the rest. `--yes` sends either way. A script with no terminal gets exit code 3 and nothing is sent unless you pass `--yes`.
@@ -51,7 +53,7 @@ Machines count against the same plans as this computer. If one signs in to its o
 
 ### Where the task lands
 
-An agent that is already open, just started or cleared, and in the right folder gets the task typed in. Otherwise a new pane opens with the task as its first prompt. Set `reuse = "idle"` to also use finished panes, which keep their old conversation, or `"never"` to always open a new one.
+An agent that is already open, just started or cleared, in the right folder and on the model and effort the rule asks for gets the task typed in. Otherwise a new pane opens with the task as its first prompt. Set `reuse = "idle"` to also use finished panes, which keep their old conversation, or `"never"` to always open a new one.
 
 ### Set it up
 
@@ -63,7 +65,7 @@ mog route --check
 
 `router.toml` sits beside `config.toml` and may hold only `[router]` and `[machines]`. Keeping them there means you can share your main config without your machine names. The same tables work in `config.toml` too, and `router.toml` wins.
 
-Any OpenAI-compatible server works. In a test of 30 one-line tasks sorted into five kinds, `qwen3.5:2b` got 28 right at about a third of a second per task on an Apple silicon Mac. Small models judge size less well (19 of 29), so lean on the kind of work in your rules.
+Any OpenAI-compatible server works. In a test of 30 one-line tasks sorted into five kinds, `qwen3.5:2b` got 28 right at about a third of a second per task on an Apple silicon Mac. Small models judge size less well (19 of 29), so lean on the kind of work in your rules. With around ten kinds, step up to `qwen3.5:4b`.
 
 If `base_url` points at a hosted service, your task text goes to that service.
 
@@ -92,11 +94,30 @@ Each `[[router.rules]]` takes:
 | Key | Meaning |
 |---|---|
 | `name` | Shown as the reason. |
-| `to` | Targets in order: `"claude"` or `"claude@gpu-box"`. |
+| `to` | Targets in order: `"claude"`, `"claude@gpu-box"` or a table, described below. |
+| `find` | `true` searches your earlier chats instead of starting one. Use it in place of `to`. |
 | `when` | Labels that have to match, such as `{ kind = "gpu", size = ["small", "large"] }`. |
 | `match` | Regular expression searched for in the task, ignoring case. |
 | `repo` | Repo folder name or pattern, such as `"infra-*"`. |
 | `needs_repo` | Default `true`. Set `false` to allow a machine without a copy of the repo; the agent starts in the home folder. |
+
+A target can be a table when it needs more than a name:
+
+```toml
+to = [
+    { agent = "codex", model = "gpt-6.3-astra", effort = "high" },
+    { agent = "claude", model = "opus", check = "test ! -e ~/.busy" },
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `agent` | `"claude"` or `"claude@gpu-box"`. |
+| `model` | Model name, passed to the agent as you write it. |
+| `effort` | Effort level, passed the same way. |
+| `check` | Shell command run on that target's machine. Any exit code but 0 skips this target only. |
+
+`model` and `effort` work for Claude Code, Codex, agy and Hermes. For other agents, set them in the agent's `command`.
 
 ## `[machines.<name>]`
 

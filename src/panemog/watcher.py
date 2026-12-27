@@ -81,7 +81,7 @@ def apply_fresh_state(
         "history": [],
         "updated": now,
     }
-    for key in ("machine", "remote_cwd", "remote_up", "remote_watch"):
+    for key in ("machine", "remote_cwd", "remote_up", "remote_watch", "model", "effort"):
         if key in existing:
             state[key] = existing[key]
     if existing.get("status") == "fresh" and existing.get("status_since") is not None:
