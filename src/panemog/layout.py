@@ -179,6 +179,7 @@ def generate_balance_layout_kdl(
     row_counts: list[int],
     *,
     pane_commands: list[tuple[str, list[str]] | None] | None = None,
+    pane_cwds: list[str | None] | None = None,
     top_bars: list[tuple[str, int]] | None = None,
     bottom_bars: list[tuple[str, int]] | None = None,
 ) -> str:
@@ -187,6 +188,8 @@ def generate_balance_layout_kdl(
     When ``pane_commands`` is supplied, each slot emits matching ``command`` /
     ``args`` so Zellij's ``override-layout`` reuses existing command panes
     (such as ``panemog _pane``) in place instead of spawning fresh shells.
+    Zellij 0.46.1 also compares the folder a command was started in, so
+    ``pane_cwds`` carries it per slot (None for a pane started without one).
     """
     if not row_counts or any(c < 1 for c in row_counts):
         raise ValueError("row_counts must be a non-empty list of positive integers")
@@ -211,19 +214,20 @@ def generate_balance_layout_kdl(
     def _emit_pane(indent: str) -> list[str]:
         nonlocal slot_idx
         spec = slots[slot_idx]
+        cwd = pane_cwds[slot_idx] if pane_cwds and slot_idx < len(pane_cwds) else None
         slot_idx += 1
         if spec is None:
             return [f"{indent}pane"]
         cmd, cmd_args = spec
         escaped_cmd = kdl_escape(cmd)
-        if not cmd_args:
+        body: list[str] = []
+        if cmd_args:
+            body.append(f"{indent}    args " + " ".join(f'"{kdl_escape(a)}"' for a in cmd_args))
+        if cwd:
+            body.append(f'{indent}    cwd "{kdl_escape(cwd)}"')
+        if not body:
             return [f'{indent}pane command="{escaped_cmd}"']
-        escaped_args = " ".join(f'"{kdl_escape(a)}"' for a in cmd_args)
-        return [
-            f'{indent}pane command="{escaped_cmd}" {{',
-            f"{indent}    args {escaped_args}",
-            f"{indent}}}",
-        ]
+        return [f'{indent}pane command="{escaped_cmd}" {{', *body, f"{indent}}}"]
 
     lines: list[str] = ["layout {"]
     for plugin_url, size in top_bars or []:
@@ -316,6 +320,7 @@ def generate_layout_kdl(
                 f'command="{kdl_escape(panemog_bin)}" {{'
             )
             lines.append(f"{indent}    args {' '.join(arg_parts)}")
+            lines.append(f'{indent}    cwd "{kdl_escape(pane_cwd)}"')
             lines.append(f"{indent}}}")
             slot += 1
         return slot

@@ -274,6 +274,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_yoink.add_argument("-s", "--session", default=argparse.SUPPRESS, help="Zellij session to move them into (created if missing)")
     p_yoink.add_argument("-N", "--new", action="store_true", default=argparse.SUPPRESS, help="Start a new session holding only these chats")
     p_yoink.add_argument("--now", action="store_true", help="Interrupt chats that are mid-turn instead of waiting for them")
+    p_yoink.add_argument("--min-panes", type=int, metavar="N", help="Fill the grid with fresh agents up to N panes (default 6, 0 for none)")
     p_yoink.add_argument("--dry-run", action="store_true", default=argparse.SUPPRESS, help="List the chats and what would happen, then exit")
     p_yoink.add_argument("--config", default=argparse.SUPPRESS, help="Path to config.toml")
 

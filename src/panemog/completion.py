@@ -439,6 +439,7 @@ _mog() {
             '(-s --session)'{-s,--session}'[Zellij session to move them into]:session:_mog_sessions' \
             '(-N --new)'{-N,--new}'[Start a new session holding only these chats]' \
             '--now[Interrupt chats that are mid-turn]' \
+            '--min-panes[Fill the grid with fresh agents up to this many panes]:count:' \
             '--dry-run[List the chats without moving them]' \
             '--config[Path to config.toml]:config file:_files' \
             '*:match:(claude codex agy)'

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Sequence
 from typing import Any
@@ -608,6 +609,61 @@ def dump_screen(
     except Exception as exc:
         log(f"zellij dump-screen error: {exc!r}")
         return ""
+
+
+def _stack_sizes(layout_kdl: str) -> list[int]:
+    """Number of panes in each stack of the live tabs in a ``dump-layout`` result."""
+    sizes: list[int] = []
+    depth = 0
+    open_stacks: list[tuple[int, int]] = []  # (depth of the children, index into sizes)
+    for raw in layout_kdl.splitlines():
+        line = raw.strip()
+        if line.startswith(("new_tab_template", "swap_tiled_layout", "swap_floating_layout")):
+            break
+        if line == "}":
+            depth -= 1
+            if open_stacks and depth < open_stacks[-1][0]:
+                open_stacks.pop()
+            continue
+        if open_stacks and depth == open_stacks[-1][0] and re.match(r"pane(\s|$)", line):
+            sizes[open_stacks[-1][1]] += 1
+        if line.endswith("{"):
+            depth += 1
+            if re.match(r"pane\s(?:.*\s)?stacked=true(\s|$)", line):
+                sizes.append(0)
+                open_stacks.append((depth, len(sizes) - 1))
+    return sizes
+
+
+def tiled_terminal_panes(session: str | None, tab_panes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Tiled terminals of one tab, including the collapsed members of a stack.
+
+    Zellij 0.46.1 marks both a stack's collapsed panes and a pane hidden behind an
+    in-place one as suppressed. Only the layout dump tells them apart: panes that share
+    a position are a stack when the dump holds a stack of that size.
+    """
+    tiled = [p for p in tab_panes if not p.get("is_plugin") and not p.get("is_floating")]
+    if not any(p.get("is_suppressed") for p in tiled):
+        return tiled
+    try:
+        res = subprocess.run(
+            _base_cmd(session) + ["action", "dump-layout"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5,
+        )
+        sizes = _stack_sizes(res.stdout or "") if res.returncode == 0 else []
+    except Exception as exc:
+        log(f"zellij dump-layout error: {exc!r}")
+        sizes = []
+    groups: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for p in tiled:
+        key = tuple(p.get(k) for k in ("pane_x", "pane_y", "pane_columns", "pane_rows"))
+        groups.setdefault(key, []).append(p)
+    stacked: set[int] = set()
+    for group in groups.values():
+        if len(group) > 1 and len(group) in sizes:
+            sizes.remove(len(group))
+            stacked.update(id(p) for p in group)
+    return [p for p in tiled if not p.get("is_suppressed") or id(p) in stacked]
 
 
 def override_layout(

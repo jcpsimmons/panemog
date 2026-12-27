@@ -217,8 +217,11 @@ class CommandTests(unittest.TestCase):
     def test_adds_to_running_session(self) -> None:
         rc, out, new_pane, balance, _ = self._run(["yoink", "-s", "g"], self._chats(), [("g", False)])
         self.assertEqual(rc, 0)
-        self.assertEqual(new_pane.call_count, 2)
-        self.assertEqual(balance.call_count, 2)
+        # 2 panes were open and 2 chats moved in, so 2 fresh agents make it 6.
+        self.assertEqual(new_pane.call_count, 4)
+        self.assertEqual(balance.call_count, 4)
+        self.assertIn("Adding 2 fresh agy panes to reach 6", out)
+        self.assertNotIn("--resume", new_pane.call_args.args[1])
         self.assertIn("moves when its turn ends", out)
         self.assertIn("stays: no messages yet", out)
 
@@ -228,7 +231,14 @@ class CommandTests(unittest.TestCase):
         new_pane.assert_not_called()
         self.assertIn(SID_A, layout)
         self.assertIn(SID_B, layout)
-        self.assertEqual(layout.count('"_pane"'), 2)
+        self.assertEqual(layout.count('"_pane"'), 6)
+        self.assertEqual(layout.count("--resume"), 2)
+        self.assertEqual(layout.count('cwd "/w"'), 2)
+
+    def test_min_panes_zero_adds_no_fresh_panes(self) -> None:
+        _, out, new_pane, _, _ = self._run(["yoink", "--min-panes", "0", "-s", "g"], self._chats(), [("g", False)])
+        self.assertEqual(new_pane.call_count, 2)
+        self.assertNotIn("fresh", out)
 
     def test_match_and_dry_run(self) -> None:
         rc, out, new_pane, _, _ = self._run(["yoink", "login", "--dry-run", "-s", "g"], self._chats(), [("g", False)])

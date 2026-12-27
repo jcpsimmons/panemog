@@ -96,6 +96,7 @@ from panemog.zellij import (
     set_pane_color,
     set_pane_frame_style,
     zellij_install_hint,
+    tiled_terminal_panes,
 )
 
 
@@ -388,13 +389,7 @@ def _inspect_active_tab(
     else:
         tab_panes = panes
 
-    tiled_terminals = [
-        p
-        for p in tab_panes
-        if not p.get("is_plugin")
-        and not p.get("is_floating")
-        and not p.get("is_suppressed")
-    ]
+    tiled_terminals = tiled_terminal_panes(session, tab_panes)
     # Keep reading order (top-to-bottom, left-to-right) so panes stay put visually.
     tiled_terminals.sort(
         key=lambda p: (
@@ -441,6 +436,24 @@ def _inspect_active_tab(
     return tiled_terminals, pane_count, top_bars, bottom_bars, tab_id
 
 
+def _launch_cwd_options(pane: dict[str, Any]) -> list[str | None]:
+    """Folders a command pane may have been started in, likeliest first.
+
+    Zellij matches on the start folder but only reports the current one. ``mog`` starts
+    its panes in their ``--cwd``; panes from an older layout file were given none.
+    """
+    parsed = parse_terminal_command(pane.get("terminal_command"))
+    if parsed is None:
+        return [None]
+    args = parsed[1]
+    flag = None
+    if "_pane" in args and "--cwd" in args[:-1]:
+        flag = args[args.index("--cwd") + 1]
+    current = pane.get("pane_cwd")
+    order = [flag, None, current] if flag else [current, None]
+    return list(dict.fromkeys(c or None for c in order))
+
+
 def _cmd_balance(args: argparse.Namespace) -> int:
     cfg = load_config(args.config)
     session = args.session or os.environ.get("ZELLIJ_SESSION_NAME") or cfg["grid"]["session"]
@@ -462,12 +475,19 @@ def _cmd_balance(args: argparse.Namespace) -> int:
         if tiled_terminals
         else None
     )
-    kdl = generate_balance_layout_kdl(
-        row_counts,
-        pane_commands=pane_commands,
-        top_bars=top_bars,
-        bottom_bars=bottom_bars,
-    )
+    cwd_options = [_launch_cwd_options(p) for p in tiled_terminals]
+    tries = [0] * len(tiled_terminals)
+
+    def build_layout() -> str:
+        return generate_balance_layout_kdl(
+            row_counts,
+            pane_commands=pane_commands,
+            pane_cwds=[opts[min(tries[i], len(opts) - 1)] for i, opts in enumerate(cwd_options)],
+            top_bars=top_bars,
+            bottom_bars=bottom_bars,
+        )
+
+    kdl = build_layout()
     if args.dry_run:
         sys.stdout.write(kdl)
         return 0
@@ -484,27 +504,29 @@ def _cmd_balance(args: argparse.Namespace) -> int:
         None,
     )
 
-    ok, err = override_layout(
-        session,
-        kdl,
-        apply_only_to_active_tab=True,
-        retain_existing_terminal_panes=True,
-        retain_existing_plugin_panes=False,
-    )
-    if not ok:
-        print(
-            f"Failed to balance session {session!r}: {err or 'override-layout failed'}",
-            file=sys.stderr,
+    while True:
+        ok, err = override_layout(
+            session,
+            kdl,
+            apply_only_to_active_tab=True,
+            retain_existing_terminal_panes=True,
+            retain_existing_plugin_panes=False,
         )
-        return 1
+        if not ok:
+            print(
+                f"Failed to balance session {session!r}: {err or 'override-layout failed'}",
+                file=sys.stderr,
+            )
+            return 1
+        if not before_ids:
+            break
 
-    # Safety cleanup: if any command pane had non-default run flags and Zellij
-    # spawned an unmatched duplicate slot, close only the newly created IDs.
-    if before_ids:
-        after_panes = list_panes(session)
-        stray_ids = [
-            p.get("id")
-            for p in after_panes
+        # A slot Zellij could not match to its running pane opened a duplicate. Close the
+        # duplicates, then lay the grid out again with another start folder for those slots,
+        # because closing them alone leaves holes.
+        strays = [
+            p
+            for p in list_panes(session)
             if (tab_id is None or p.get("tab_id") == tab_id)
             and not p.get("is_plugin")
             and not p.get("is_floating")
@@ -512,8 +534,17 @@ def _cmd_balance(args: argparse.Namespace) -> int:
             and p.get("id") is not None
             and p.get("id") not in before_ids
         ]
-        for pid in stray_ids:
-            close_pane(session, f"terminal_{pid}")
+        for p in strays:
+            close_pane(session, f"terminal_{p['id']}")
+        missed = {p.get("terminal_command") for p in strays if p.get("terminal_command")}
+        retry = False
+        for i, p in enumerate(tiled_terminals):
+            if p.get("terminal_command") in missed and tries[i] + 1 < len(cwd_options[i]):
+                tries[i] += 1
+                retry = True
+        if not retry:
+            break
+        kdl = build_layout()
 
     if focused_id is not None:
         focus_pane_id(session, f"terminal_{focused_id}")

@@ -404,7 +404,7 @@ _CHEAT_SHEET_GROUPS: tuple[dict[str, Any], ...] = (
             },
             {
                 "name": "yoink",
-                "usage": "mog yoink [MATCH...] [-s SESSION] [-N] [--now] [--dry-run]",
+                "usage": "mog yoink [MATCH...] [-s SESSION] [-N] [--now] [--min-panes N] [--dry-run]",
                 "summary": "Move agent chats from loose terminal tabs into the grid.",
             },
             {

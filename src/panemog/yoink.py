@@ -550,6 +550,10 @@ def take_over(
     return session_id
 
 
+# A yoinked grid opens with at least this many panes; fresh agents fill the rest.
+MIN_PANES = 6
+
+
 # -- the command ----------------------------------------------------------------------
 def _pane_args(chat: Chat, slot: int, *, now: bool, config: str | None) -> list[str]:
     args = [
@@ -591,6 +595,7 @@ def cmd_yoink(
     balance_fn: Callable[[Any], Any],
 ) -> int:
     """Move agent chats from loose terminal tabs into a grid, creating it if needed."""
+    from panemog.adder import _count_active_tiled_panes, default_agent_from_config
     from panemog.config import export_config_env, load_config
     from panemog.redact import stream_redacted
     from panemog.zellij import check_zellij, list_sessions
@@ -620,14 +625,22 @@ def cmd_yoink(
         return 0
     print(f"{'Would move' if args.dry_run else 'Moving'} {len(movable)} of {len(chats)} loose chats into {session!r}:")
     _print_table(chats, now=now, hide=stream_redacted(session))
+    minimum = getattr(args, "min_panes", None)
+    minimum = MIN_PANES if minimum is None else max(0, int(minimum))
+    open_panes = _count_active_tiled_panes(session) if running else 0
+    fresh = max(0, minimum - open_panes - len(movable)) if movable else 0
+    if fresh:
+        filler = default_agent_from_config(cfg)
+        print(f"{'Would add' if args.dry_run else 'Adding'} {fresh} fresh {filler} "
+              f"{'pane' if fresh == 1 else 'panes'} to reach {minimum}.")
     if not movable or args.dry_run:
         return 0 if args.dry_run else 1
 
     if running:
-        failed = _add_panes(session, movable, cfg, panemog_bin, balance_fn, now=now, config=config)
+        failed = _add_panes(session, movable, cfg, panemog_bin, balance_fn, now=now, config=config, minimum=minimum)
     else:
         failed = 0
-        layout = _write_layout(session, movable, cfg, panemog_bin, now=now, config=config)
+        layout = _write_layout(session, movable, cfg, panemog_bin, now=now, config=config, fresh=fresh)
 
     can_attach = not inside and sys.stdin.isatty() and sys.stdout.isatty()
     export_config_env(config)
@@ -666,11 +679,17 @@ def _add_panes(
     *,
     now: bool,
     config: str | None,
+    minimum: int = 0,
 ) -> int:
     import argparse as _argparse
 
-    from panemog.adder import _count_active_tiled_panes
+    from panemog.adder import _count_active_tiled_panes, build_agent_pane, default_agent_from_config
     from panemog.zellij import new_pane
+
+    def rebalance() -> None:
+        # Balance every time: a row of ever-narrower splits runs out of room.
+        with contextlib.redirect_stdout(io.StringIO()):
+            balance_fn(_argparse.Namespace(session=session, rows=None, cols=None, dry_run=False, config=config))
 
     failed = 0
     slot = _count_active_tiled_panes(session)
@@ -687,11 +706,19 @@ def _add_panes(
             print(f"No pane for the {chat.agent} chat on {chat.tty}, so it stays there: {err}", file=sys.stderr)
             continue
         slot += 1
-        # Balance every time: a row of ever-narrower splits runs out of room.
-        with contextlib.redirect_stdout(io.StringIO()):
-            balance_fn(_argparse.Namespace(session=session, rows=None, cols=None, dry_run=False, config=config))
+        rebalance()
+    if failed == len(chats):
+        return failed
+    agent, cwd = default_agent_from_config(cfg), os.getcwd()
+    while slot < minimum:
+        cmd, name = build_agent_pane(cfg, agent, slot + 1, cwd, panemog_bin=panemog_bin, config_arg=config)
+        ok, err = new_pane(session, cmd, cwd=cwd, name=name, direction="right")
+        if not ok:
+            print(f"Could not add a fresh {agent} pane: {err}", file=sys.stderr)
+            break
+        slot += 1
+        rebalance()
     return failed
-
 
 
 def _write_layout(
@@ -702,7 +729,9 @@ def _write_layout(
     *,
     now: bool,
     config: str | None,
+    fresh: int = 0,
 ) -> Path:
+    from panemog.adder import build_agent_pane, default_agent_from_config
     from panemog.layout import balanced_row_counts, generate_balance_layout_kdl, render_layout_mousebinds_kdl
     from panemog.state import _safe_segment, state_dir
 
@@ -713,9 +742,17 @@ def _write_layout(
         if slot == 1 and frame in ("full", "titles", "none"):
             args += ["--frame-style", frame]
         commands.append((panemog_bin, args))
+    cwds: list[str | None] = [chat.cwd or os.getcwd() for chat in chats]
+    for slot in range(len(chats) + 1, len(chats) + fresh + 1):
+        cmd, _ = build_agent_pane(
+            cfg, default_agent_from_config(cfg), slot, os.getcwd(), panemog_bin=panemog_bin, config_arg=config
+        )
+        commands.append((cmd[0], cmd[1:]))
+        cwds.append(os.getcwd())
     kdl = generate_balance_layout_kdl(
-        balanced_row_counts(len(chats)),
+        balanced_row_counts(len(commands)),
         pane_commands=commands,
+        pane_cwds=cwds,
         bottom_bars=[("compact-bar", 1)] if cfg["grid"].get("compact_bar", True) else None,
     )
     kdl += "\n".join(render_layout_mousebinds_kdl(cfg)) + "\n"

@@ -16,7 +16,7 @@ Pane IDs are Zellij terminal IDs: `3` and `terminal_3` mean the same pane. Witho
 
 Re-lays the active tab as an even grid. The default is `isqrt(n)` rows with the smaller rows first: 4 panes make 2 + 2, 5 make 2 + 3, 6 make 3 + 3, 7 make 3 + 4, 9 make 3 + 3 + 3. `--rows N` forces the row count, `--cols N` caps columns per row (pass at most one). `--dry-run` prints the generated KDL layout instead of applying it.
 
-It keeps your existing terminal panes and their processes, leaves floating panes alone, and restores focus to the pane you were in. Bound to **Alt+Shift+B** by `mog setup-zellij`.
+Panes collapsed into a stack come back out as their own cells. It keeps your existing terminal panes and their processes, leaves floating panes alone, and restores focus to the pane you were in. Bound to **Alt+Shift+B** by `mog setup-zellij`.
 
 ```sh
 mog balance                 # even grid, default shape
@@ -52,12 +52,15 @@ You ran one agent real quick in a plain tab, then five more, and now you're hunt
 
 ```sh
 mog yoink                   # everything into the usual grid, created if it isn't running
-mog yoink -N                # into a new session holding only these chats
+mog yoink -N                # into a new session with these chats
 mog yoink codex login       # only chats matching a word: agent, title, tty or folder
+mog yoink --min-panes 0     # no fresh panes, just the chats
 mog yoink --dry-run         # list what would move
 ```
 
 A running process can't change terminals, so each chat quits in its old tab and resumes in its pane with its history, folder, model and permission flags. Idle chats move immediately. A chat that is mid-turn or waiting on a permission prompt keeps going in its old tab, and its pane takes over when the turn ends. In that pane, Enter interrupts the turn and moves it now, and Ctrl+C leaves the chat where it is. `--now` interrupts all of them.
+
+The grid opens with at least 6 panes. When you have fewer chats than that, fresh agents fill the rest, using the first agent in `grid.rows`. `--min-panes N` changes the number.
 
 - Dev servers and other background commands started by a chat can stop when it quits its old tab.
 - Old tabs stay open at their shell prompt.

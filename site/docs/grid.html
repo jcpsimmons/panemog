@@ -39,7 +39,7 @@
 <p>Pane IDs are Zellij terminal IDs: <code>3</code> and <code>terminal_3</code> mean the same pane. Without <code>-p</code> or a target, commands act on the focused pane. Titles and status come from the live pane state, so they match what the grid header shows.</p>
 <h2 id="cmd-balance"><a class="hash" href="#cmd-balance">#</a><code>mog balance</code></h2>
 <p>Re-lays the active tab as an even grid. The default is <code>isqrt(n)</code> rows with the smaller rows first: 4 panes make 2 + 2, 5 make 2 + 3, 6 make 3 + 3, 7 make 3 + 4, 9 make 3 + 3 + 3. <code>--rows N</code> forces the row count, <code>--cols N</code> caps columns per row (pass at most one). <code>--dry-run</code> prints the generated KDL layout instead of applying it.</p>
-<p>It keeps your existing terminal panes and their processes, leaves floating panes alone, and restores focus to the pane you were in. Bound to <strong>Alt+Shift+B</strong> by <code>mog setup-zellij</code>.</p>
+<p>Panes collapsed into a stack come back out as their own cells. It keeps your existing terminal panes and their processes, leaves floating panes alone, and restores focus to the pane you were in. Bound to <strong>Alt+Shift+B</strong> by <code>mog setup-zellij</code>.</p>
 <pre><code class="lang-sh">mog balance                 # even grid, default shape
 mog balance --rows 1        # one row of panes
 mog balance --cols 2        # at most two panes per row
@@ -88,12 +88,15 @@ options:
 <h2 id="cmd-yoink"><a class="hash" href="#cmd-yoink">#</a><code>mog yoink</code></h2>
 <p>You ran one agent real quick in a plain tab, then five more, and now you're hunting through tabs like an unc. <code>mog yoink</code> moves every loose Claude Code, Codex and agy chat into the grid. Run it from any tab.</p>
 <pre><code class="lang-sh">mog yoink                   # everything into the usual grid, created if it isn&#x27;t running
-mog yoink -N                # into a new session holding only these chats
+mog yoink -N                # into a new session with these chats
 mog yoink codex login       # only chats matching a word: agent, title, tty or folder
+mog yoink --min-panes 0     # no fresh panes, just the chats
 mog yoink --dry-run         # list what would move</code></pre>
 <p>A running process can't change terminals, so each chat quits in its old tab and resumes in its pane with its history, folder, model and permission flags. Idle chats move immediately. A chat that is mid-turn or waiting on a permission prompt keeps going in its old tab, and its pane takes over when the turn ends. In that pane, Enter interrupts the turn and moves it now, and Ctrl+C leaves the chat where it is. <code>--now</code> interrupts all of them.</p>
+<p>The grid opens with at least 6 panes. When you have fewer chats than that, fresh agents fill the rest, using the first agent in <code>grid.rows</code>. <code>--min-panes N</code> changes the number.</p>
 <ul><li>Dev servers and other background commands started by a chat can stop when it quits its old tab.</li><li>Old tabs stay open at their shell prompt.</li><li>Chats already in Zellij, chats with no messages yet, suspended jobs (<code>Ctrl+Z</code>) and headless runs are left alone.</li><li>Codex doesn't record which chat a tab has open. Panemog matches by folder and start time, and leaves the tab alone when more than one chat could fit, such as after <code>/new</code>.</li></ul>
-<details class="help" open><summary><code>mog yoink --help</code></summary><pre><code>usage: mog yoink [-h] [-s SESSION] [-N] [--now] [--dry-run] [--config CONFIG]
+<details class="help" open><summary><code>mog yoink --help</code></summary><pre><code>usage: mog yoink [-h] [-s SESSION] [-N] [--now] [--min-panes N] [--dry-run]
+                 [--config CONFIG]
                  [match ...]
 
 positional arguments:
@@ -106,6 +109,8 @@ options:
                         Zellij session to move them into (created if missing)
   -N, --new             Start a new session holding only these chats
   --now                 Interrupt chats that are mid-turn instead of waiting for them
+  --min-panes N         Fill the grid with fresh agents up to N panes (default 6, 0
+                        for none)
   --dry-run             List the chats and what would happen, then exit
   --config CONFIG       Path to config.toml</code></pre></details>
 <h2 id="cmd-find"><a class="hash" href="#cmd-find">#</a><code>mog find</code></h2>

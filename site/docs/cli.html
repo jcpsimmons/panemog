@@ -1081,7 +1081,8 @@ options:
   --dry-run             Preview planned command or clean targets without applying
   --json                Output JSON (for list/clean)
   -y, --yes             Confirm removing clean idle worktrees without prompting
-  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-yoink"><a class="hash" href="#cmd-yoink">#</a><code>mog yoink</code> <a class="own" href="/docs/grid#cmd-yoink">guide &rarr;</a></h2><pre><code>usage: mog yoink [-h] [-s SESSION] [-N] [--now] [--dry-run] [--config CONFIG]
+  --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-yoink"><a class="hash" href="#cmd-yoink">#</a><code>mog yoink</code> <a class="own" href="/docs/grid#cmd-yoink">guide &rarr;</a></h2><pre><code>usage: mog yoink [-h] [-s SESSION] [-N] [--now] [--min-panes N] [--dry-run]
+                 [--config CONFIG]
                  [match ...]
 
 positional arguments:
@@ -1094,6 +1095,8 @@ options:
                         Zellij session to move them into (created if missing)
   -N, --new             Start a new session holding only these chats
   --now                 Interrupt chats that are mid-turn instead of waiting for them
+  --min-panes N         Fill the grid with fresh agents up to N panes (default 6, 0
+                        for none)
   --dry-run             List the chats and what would happen, then exit
   --config CONFIG       Path to config.toml</code></pre><h2 id="cmd-zoom"><a class="hash" href="#cmd-zoom">#</a><code>mog zoom</code> <a class="own" href="/docs/attention#cmd-zoom">guide &rarr;</a></h2><pre><code>usage: mog zoom [-h] [--list] [--json] [-s SESSION] [--config CONFIG] [query ...]
 

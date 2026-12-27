@@ -9,6 +9,7 @@ from panemog.layout import (
     generate_balance_layout_kdl,
     parse_terminal_command,
 )
+from panemog.zellij import tiled_terminal_panes
 
 
 class BalanceLayoutTests(unittest.TestCase):
@@ -376,6 +377,48 @@ class BalanceCliTests(unittest.TestCase):
 
         self.assertEqual(rc, 0)
         mock_close.assert_called_once_with("panemog", "terminal_99")
+
+    def test_cmd_balance_retries_with_another_start_folder_after_a_duplicate(self) -> None:
+        pane = {
+            "id": 1, "is_plugin": False, "is_floating": False, "is_suppressed": False, "tab_id": 0,
+            "terminal_command": "/bin/mog _pane --agent agy --slot 1 --cwd /w", "pane_cwd": "/elsewhere",
+        }
+        with (
+            patch("panemog.cli.check_zellij", return_value=("/usr/bin/zellij", "zellij 0.46.1")),
+            patch("panemog.cli.current_tab_info", return_value={"tab_id": 0, "position": 0}),
+            patch("panemog.cli.list_panes", side_effect=[[pane], [pane, {**pane, "id": 9}], [pane]]),
+            patch("panemog.cli.override_layout", return_value=(True, "")) as mock_override,
+            patch("panemog.cli.close_pane") as mock_close,
+            patch("panemog.cli.focus_pane_id"),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(main(["balance", "-s", "g"]), 0)
+        first, second = (c.args[1] for c in mock_override.call_args_list)
+        self.assertIn('    cwd "/w"', first)
+        self.assertNotIn('    cwd "', second)
+        mock_close.assert_called_once_with("g", "terminal_9")
+
+    def test_stacked_panes_count_but_a_pane_behind_an_in_place_one_does_not(self) -> None:
+        def pane(pid: int, y: int, hidden: bool = False) -> dict:
+            return {"id": pid, "pane_x": 0, "pane_y": y, "pane_columns": 80, "pane_rows": 20, "is_suppressed": hidden}
+
+        panes = [pane(1, 0, True), pane(2, 0, True), pane(3, 0), pane(4, 20, True), pane(5, 20)]
+        dump = (
+            'layout {\n    tab name="Tab #1" {\n        pane {\n'
+            '            pane size="75%" stacked=true stack_orientation="vertical" {\n'
+            '                pane\n                pane command="mog" {\n                    args "_pane"\n'
+            '                }\n                pane expanded=true\n            }\n            pane\n'
+            '        }\n    }\n    swap_tiled_layout name="x" {\n        tab {\n'
+            '            pane stacked=true {\n                pane\n                pane\n            }\n'
+        )
+        with (
+            patch("panemog.zellij._base_cmd", return_value=["zellij"]),
+            patch("panemog.zellij.subprocess.run") as run,
+        ):
+            run.return_value.returncode = 0
+            run.return_value.stdout = dump
+            got = [p["id"] for p in tiled_terminal_panes("g", panes)]
+        self.assertEqual(got, [1, 2, 3, 5])
 
     def test_cmd_balance_dry_run_and_cols_flag(self) -> None:
         buf = io.StringIO()

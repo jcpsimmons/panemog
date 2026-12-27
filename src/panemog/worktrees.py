@@ -31,6 +31,7 @@ from panemog.zellij import (
     new_pane,
     pane_display_title,
     rename_pane,
+    tiled_terminal_panes,
 )
 
 
@@ -47,7 +48,7 @@ def _default_agent_from_config(cfg: dict[str, Any]) -> str:
 
 
 def _count_active_tiled_panes(session: str) -> int:
-    """Return the count of non-plugin, non-floating, non-suppressed panes in the active tab."""
+    """Return the count of non-plugin, non-floating panes in the active tab."""
     try:
         tab = current_tab_info(session)
         if tab is None:
@@ -66,13 +67,7 @@ def _count_active_tiled_panes(session: str) -> int:
     else:
         tab_panes = panes
 
-    tiled = [
-        p
-        for p in tab_panes
-        if not p.get("is_plugin")
-        and not p.get("is_floating")
-        and not p.get("is_suppressed")
-    ]
+    tiled = tiled_terminal_panes(session, tab_panes)
     if tiled:
         return len(tiled)
     if tab is not None:
