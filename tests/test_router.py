@@ -223,6 +223,7 @@ class PlanTests(RouterCase):
     def test_opens_in_this_pane_on_a_terminal(self) -> None:
         self.cfg["router"]["auto_send"] = "always"
         plan = self.plan("on the box")
+        self.addCleanup(os.chdir, os.getcwd())  # opening an agent here moves into the task's folder
 
         class Tty(io.StringIO):
             def isatty(self) -> bool:
