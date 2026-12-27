@@ -74,6 +74,7 @@ class FindTests(unittest.TestCase):
         for tabs, ok, calls in ((1, True, 2), (2, False, 1), (0, False, 1)):
             with (
                 mock.patch.object(zellij, "list_tabs", return_value=[{}] * tabs),
+                mock.patch.object(zellij, "find_zellij", return_value="zellij"),
                 mock.patch.object(zellij.subprocess, "run", side_effect=run) as ran,
             ):
                 self.assertEqual(zellij.override_layout("s", "layout {}")[0], ok)
